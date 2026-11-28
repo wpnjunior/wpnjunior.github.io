@@ -1582,17 +1582,22 @@ document.addEventListener("change",async e=>{if(e.target.dataset&&e.target.datas
   if(e.target.dataset&&e.target.dataset.tarefa){const x=recs.find(r=>r.id===e.target.dataset.tarefa);if(x){const o=Object.assign({},x,{feito:e.target.checked});delete o.id;e.target.blur();try{await put(o,x.id)}catch(er){falha(er)}}return}
   if(e.target.id==="notaFoto"&&e.target.files&&e.target.files[0]){try{fotoPend=await fotoReduzida(e.target.files[0]);$("#fotoOk").textContent="foto pronta ✔"}catch(er){toast("Não consegui ler a foto.")}return}
   if(e.target.id==="gSel"){chartSel=e.target.value;e.target.blur();render()}if(e.target.id==="rDia"&&e.target.value){racaoDia=e.target.value;e.target.blur();render()}});
-/* ===================== cultivo tutorial: o app faz o ciclo sozinho e explica =====================
+/* ===================== cultivo tutorial: o app faz o ciclo sozinho e mostra como se usa =====================
    Pedido do Wagner (28/11): abrir o app, dar play, e o app ir fazendo os dias, anotando e explicando; pular a rotina igual; serve de tutorial.
+   Complemento dele no mesmo dia: "preciso ver ele usando o app para saber que o app está funcionando e ver como usa".
+   Por isso, no Play, cada lançamento passa pelos botões de verdade: um dedo (👆) toca em + Lançar, escolhe o tipo, digita os valores
+   no formulário do app e toca em Salvar; o registro só entra se o próprio app gravar. Se um botão falhar, o tutorial avisa e lança direto.
+   No ⏭ Próxima (rotina igual) os lançamentos entram direto, sem o dedo, para não demorar.
    O tanque e as decisões vêm do motor do jogo (jogo/engine.js, E.piloto): o mesmo manejo conferido pelos testes do jogo.
-   O app só lança nas próprias telas o que o piloto fez e mediu, e explica com os textos do próprio app (Preparo, Ritual, Agenda, ração e C:N do dia, alertas).
+   As explicações são os textos do próprio app (Preparo, Ritual, Agenda, ração e C:N do dia, correções, alertas).
    Tudo fica no perfil "tutorial", só neste aparelho: nunca vai para a nuvem nem se mistura com os registros reais. */
 {
-const TU={on:WEB&&perfilAtual()==="tutorial",E:null,st:null,rodando:false,voz:true,telas:true,vel:0,fila:[],atual:null,ate:0,falando:false,tok:0,visto:{},foraK:{},alVisto:{},fase:"",pula:false,n:0,ev:[],col:false,lido:{},evN:0,jm:false,zerar:false,manha:-1};
+const TU={on:WEB&&perfilAtual()==="tutorial",E:null,st:null,rodando:false,voz:true,telas:true,vel:0,fila:[],falando:false,tok:0,visto:{},foraK:{},fase:"",pula:false,n:0,ev:[],col:false,evN:0,jm:false,zerar:false,manha:-1,demo:false,ocup:false,fim:false,falhas:[]};
 const VEL=[{n:"1×",k:1},{n:"2×",k:2},{n:"4×",k:4}];
 const PULA_MAX=15;/* dias: se nada novo acontecer, para e avisa (o mesmo teto do jogo) */
 const NITRI="Os dois personagens da nitrificação: a nitrificante 1 (Nitrosomonas) come a amônia e solta nitrito; a nitrificante 2 (Nitrobacter e Nitrospira) come o nitrito e solta nitrato.";
-const PRODT={cloro:["Cloro HTH 65%","g"],tiossulfato:["Tiossulfato de sódio","g"],bicarbonato:["Bicarbonato de sódio","g"],cal_hidratada:["Cal hidratada","g"],gesso:["Gesso agrícola","g"],acido_fosforico:["Ácido fosfórico 85%","mL"],vitamina_c:["Vitamina C (ácido ascórbico)","g"],acucar:["Açúcar","g"],farelo:["Farelo de arroz (puim)","g"],nh4cl:["Cloreto de amônio (maturação)","g"],probiotico:["Bactrat P (probiótico)","g"],nutrat:["Nutrat","mL"],catalisador:["Catalisador de flocos","mL"],azomite_agua:["Azomite","g"],oxitrat:["Oxitrat","g"],kcl:["Cloreto de potássio (KCl)","g"],mgso4:["Sulfato de magnésio","g"],inocular_nitrificante:["Nitrificante comercial","un"],mantas:["Mantas de biofilme","un"],simbiotico:["Simbiótico da bombona","L"]};
+/* ação do motor → produto do app (o nome tem de existir na lista de Aplicação do app) e unidade do formulário */
+const PRODT={cloro:["Cloro HTH 65%","g"],tiossulfato:["Tiossulfato de sódio","g"],bicarbonato:["Bicarbonato de sódio","g"],cal_hidratada:["Cal hidratada","g"],gesso:["Gesso agrícola","g"],acido_fosforico:["Ácido fosfórico 85%","mL"],vitamina_c:["Vitamina C (ácido ascórbico)","g"],acucar:["Açúcar","g"],farelo:["Farelo de arroz (puim)","g"],nh4cl:["Cloreto de amônio (maturação)","g"],probiotico:["Bactrat P (probiótico)","g"],nutrat:["Nutrat","mL"],catalisador:["Catalisador de flocos","mL"],azomite_agua:["Azomite","g"],oxitrat:["Oxitrat","g"],kcl:["Cloreto de potássio (KCl)","g"],mgso4:["Sulfato de magnésio","g"],simbiotico:["Simbiótico (bombona)","L"],inocular_nitrificante:["Nitrificante comercial","un"],mantas:["Mantas de biofilme","un"]};
 const MED={od:"od",temp:"temp",ph:"ph",sal:"sal",alk:"alc",tan:"tan",no2:"no2",no3:"no3",cone:"ss",ca:"ca",mg:"mg",k:"k",cl:"cl"};
 const prepTx=k=>{const p=PREP.find(x=>x[1]===k);return p?p[2]+". "+p[3]:""};
 const ritTx=k=>{const r=RITUAL.find(x=>x[0]===k);return r?r[2]:""};
@@ -1604,123 +1609,180 @@ function grava(r,id){id=id||gid();recsAll=recsAll.filter(x=>x.id!==id);recsAll.p
 function gravaG(o,id){id=id||("g"+gid());gest=gest.filter(x=>x.id!==id);gest.push(Object.assign({id},o));db.doc("gestao/"+id).set(o);return id}
 function cfgSet(p){cfg=mergeCfg(Object.assign(clone(cfg),p));filt();db.doc("config/atual").set(cfg)}
 function prepOk(...ks){let m=false;ks.forEach(k=>{if(!prep.feitos[k]){prep.feitos[k]=true;m=true}});if(m)db.doc("config/preparo").set(prep)}
-function ritual(dia,it,esp){const r=ritualDo(dia);const o={tipo:"ritual",dia,data:dia+"T05:00",itens:Object.assign({},r.itens,it||{}),espuma:esp||r.espuma||""};grava(o,"ritual_"+dia)}
+function ritual(dia,it,esp){const r=ritualDo(dia);grava({tipo:"ritual",dia,data:dia+"T05:00",itens:Object.assign({},r.itens,it||{}),espuma:esp||r.espuma||""},"ritual_"+dia)}
 function agendaOk(dia,k){const ag=recs.find(r=>r.id==="agenda_"+dia)||{feitos:{}};grava({tipo:"agenda",dia,data:dia+"T04:00",feitos:Object.assign({},ag.feitos,{[k]:true})},"agenda_"+dia)}
 function novo(k,dias){const d=TU.E.diaIdx(TU.st),v=TU.visto[k];if(v!=null&&d-v<(dias||30))return false;TU.visto[k]=d;return true}
 function faseAgora(){const a=TU.st.agua,cm=TU.st.camarao;if(cm.despescado)return"Despesca";if(cm.povoado!=null)return"Cultivo, com camarão no tanque";if(!a.cheio)return"Enchimento do tanque";if(a.Cl>0.05)return"Cloração: esperando o cloro zerar";return"Maturação: criando as bactérias antes do camarão"}
-function diaTxt(dia){const dc=diaCultivo(dia);const pv=TU.st.camarao.povoado!=null;const d0=cfg.plano&&cfg.plano.dia1;return(pv?"Cultivo dia "+dc:"Preparo dia "+(d0?diasEntre(d0,dia)+1:"?"))+" · "+dt(dia)}
+function diaTxt(dia){const pv=TU.st.camarao.povoado!=null;const d0=cfg.plano&&cfg.plano.dia1;const dc=diaCultivo(dia);return(pv&&dc!=null&&dc>=0?"Cultivo dia "+dc:"Preparo dia "+(d0?diasEntre(d0,dia):"?"))+" · "+dt(dia)}
 const poe=it=>{if(it&&it.txt)TU.fila.push(it)};
 
-/* ---- uma hora do tanque: o piloto decide, o app lança e explica ---- */
-function hora(){const E=TU.E,st=TU.st;TU.ev=[];TU.col=true;
+/* ---------- o dedo: usa o app de verdade (mesmos botões e formulários de quem lança à mão) ---------- */
+const PULOU=new Error("pulou");
+const espera=ms=>new Promise(r=>setTimeout(r,ms/VEL[TU.vel].k));
+const dorme=ms=>new Promise(r=>setTimeout(r,ms));
+async function rodando(){while(!TU.rodando&&!TU.pula)await dorme(200);if(TU.pula)throw PULOU}
+let mao=null;
+function maoEl(){if(!mao){mao=document.createElement("div");mao.id="tutMao";mao.textContent="👆";mao.setAttribute("aria-hidden","true");document.body.appendChild(mao)}return mao}
+function hospeda(){const d=document.querySelector("#dlg[open]"),h=d||document.body;if(bar&&bar.parentNode!==h)h.appendChild(bar);if(mao&&mao.parentNode!==h)h.appendChild(mao);if(d){d.classList.add("tutDlg");if(bar)d.style.setProperty("--tutH",bar.offsetHeight+"px")}}
+async function aponta(el){await rodando();hospeda();try{el.scrollIntoView({block:"center",behavior:"smooth"})}catch(e){}await espera(420);await rodando();const r=el.getBoundingClientRect(),m=maoEl();hospeda();m.style.left=Math.round(r.left+Math.min(r.width/2,60)-10)+"px";m.style.top=Math.round(r.top+r.height/2-6)+"px";m.hidden=false;el.classList.add("tutAlvo");await espera(600)}
+function solta(el){el&&el.classList.remove("tutAlvo")}
+async function tocaCom(sel,antes){const el0=document.querySelector(sel);if(!el0)throw new Error("não achei "+sel);await aponta(el0);antes();const el=document.querySelector(sel);maoEl().classList.add("bate");el.click();await espera(220);maoEl().classList.remove("bate");solta(el0);solta(el);await espera(260)}
+async function toca(sel){const el=typeof sel==="string"?document.querySelector(sel):sel;if(!el||el.disabled)throw new Error("não achei "+(typeof sel==="string"?sel:"o botão"));await aponta(el);maoEl().classList.add("bate");el.click();await espera(220);maoEl().classList.remove("bate");solta(el);await espera(260)}
+async function escreve(el,val){await aponta(el);const s=String(val);if(el.tagName==="SELECT"||/^(date|datetime-local|time)$/.test(el.type)){el.value=s;el.dispatchEvent(new Event("change",{bubbles:true}))}else{el.value="";for(const ch of s){el.value+=ch;el.dispatchEvent(new Event("input",{bubbles:true}));await espera(55)}el.dispatchEvent(new Event("change",{bubbles:true}))}solta(el);await espera(160)}
+async function digita(nome,val){const el=document.querySelector(`#dlgForm [name="${nome}"]`);if(!el)throw new Error("o formulário não tem o campo "+nome);await escreve(el,val)}
+async function esperaQue(fn,ms){const t=Date.now();while(!fn()){if(Date.now()-t>(ms||4000))return false;await dorme(80)}return true}
+async function vaiPara(g,s){if(grp!==g)await toca(`#nav [data-grp="${g}"]`);if(scr!==s)await toca(`#sub [data-scr="${s}"]`);await espera(250)}
+/* + Lançar › tipo › Salvar › formulário do tipo › campos › Salvar: o caminho de quem lança no tanque */
+async function lancarPor(q,campos){const dlg=$("#dlg");await toca("#btnLancar");if(!await esperaQue(()=>dlg.open,2000))throw new Error("o + Lançar não abriu");
+  await digita("q",q);await toca("#dlg [data-salvar-dlg]");if(q==="trato")return;
+  if(!await esperaQue(()=>dlg.open&&$("#dlgForm .dlghead")&&!/Lançamento/.test($("#dlgForm .dlghead").textContent),3000))throw new Error("o formulário de "+q+" não abriu");
+  for(const [n,v] of campos)if(v!=null&&v!=="")await digita(n,v);
+  await espera(500);await toca("#dlg [data-salvar-dlg]");if(!await esperaQue(()=>!dlg.open,3000))throw new Error("o Salvar não fechou o formulário ("+(($("#toast")||{}).textContent||"")+")");await dorme(350)}
+function fechaDlg(){const d=$("#dlg");if(d&&d.open){d.returnValue="";d.close()}hospeda();if(mao)mao.hidden=true;document.querySelectorAll(".tutAlvo").forEach(solta)}
+/* roda o caminho dos botões; se falhar, avisa e grava direto (o tutorial nunca fica sem o registro) */
+async function pelaTela(rotulo,fn,conf,direto){let erro=null;if(TU.demo){try{legenda("👆 "+rotulo);await fn();if(conf&&!conf())erro="o app não mostrou o registro depois do Salvar"}catch(e){if(e===PULOU){fechaDlg();direto();return""}erro=(e&&e.message)||"erro";fechaDlg()}if(mao)mao.hidden=true;if(!erro)return"";
+    TU.falhas.push(dt(TUT_DIA)+" · "+rotulo+": "+erro)}
+  direto();return erro?` ⚠ Pelo botão não deu certo (${erro}); lancei direto. Fica anotado para conserto.`:""}
+
+/* ---- uma hora do tanque: o piloto decide, o app lança (pelos botões no Play) e explica ---- */
+async function hora(){const E=TU.E,st=TU.st;TU.ev=[];TU.col=true;
   try{E.piloto(st,{dens:cfg.densidade||500})}finally{TU.col=false}
   const d=sincDia();const evs=TU.ev;
-  const h=+d.hm.slice(0,2);if(h===6&&TU.manha!==d.dia){TU.manha=d.dia;bomDia(d.dia)}
-  const meds=evs.filter(e=>e.tipo==="medir"&&e.r.ok&&MED[e.p.k]);if(meds.length)lancaLeitura(meds,d);
-  evs.filter(e=>e.tipo!=="medir").forEach(e=>lancaAcao(e,d));
+  const h=+d.hm.slice(0,2);if(h===6&&TU.manha!==d.dia){TU.manha=d.dia;await bomDia(d.dia);await esvazia()}
+  const meds=evs.filter(e=>e.tipo==="medir"&&e.r.ok&&MED[e.p.k]);if(meds.length){await lancaLeitura(meds,d);await esvazia()}
+  for(const e of evs.filter(e=>e.tipo!=="medir")){await lancaAcao(e,d);await esvazia()}
   const ne=st.eventos.filter(x=>x.t>TU.evN&&x.tipo==="alarme");TU.evN=st.t;ne.forEach(x=>{if(novo("al_"+(x.chave||x.txt),2))poe({txt:"⚠️ "+x.txt,m:true,tela:["hoje","inicio_painel"]})});
   if(!st.fim)E.avancar(st,60-(st.t%60||0)||60);
   const f=faseAgora();if(f!==TU.fase){if(TU.fase)poe({txt:"Nova fase: "+f+".",m:true});TU.fase=f}
-  if(st.fim&&!TU.fim){TU.fim=true;poe({txt:fimTxt(),m:true,tela:["gestao","producao_ciclo"],fim:true})}}
-/* o motor avisa cada ação e medida (o mesmo gancho do modo automático do jogo) */
+  if(st.fim&&!TU.fim){TU.fim=true;poe({txt:fimTxt(),m:true,tela:["gestao","producao_historico"],fim:true})}
+  await esvazia()}
 function gancho(s,tipo,p,r){if(TU.col&&s===TU.st)TU.ev.push({tipo,p:p||{},r:r||{}})}
 
-function bomDia(dia){const pv=TU.st.camarao.povoado!=null&&!TU.st.camarao.despescado;const o=[diaTxt(dia)+"."];let m=false,leve=true;
+async function bomDia(dia){const pv=TU.st.camarao.povoado!=null&&!TU.st.camarao.despescado;const o=[diaTxt(dia)+"."];let m=false,leve=true;
   if(pv){const r=recomendacao(dia);const kg=r.final/1000;const cn=cnDoDia(kg,20);
-    o.push(`Ração do dia pelo app: ${kg>=1?f(kg,2)+" kg":n0(r.final)+" g"} em ${r.nt} tratos (${r.porTrato>=1000?f(r.porTrato/1000,2)+" kg":n0(r.porTrato)+" g"} cada).`);const mv=(r.motivos||[]).filter(x=>x&&x.ef!=="eq");const ms=(mv.length?mv:(r.motivos||[]).slice(0,1)).slice(0,2).map(x=>String(x.t||x).replace(/\.$/,""));if(ms.length)o.push("Por quê: "+ms.join("; ")+".");if(mv.length){m=novo("racmuda_"+mv.map(x=>x.ef).join(""),5);leve=false}
+    o.push(`Ração do dia pelo app: ${kg>=1?f(kg,2)+" kg":n0(r.final)+" g"} em ${r.nt} tratos (${r.porTrato>=1000?f(r.porTrato/1000,2)+" kg":n0(r.porTrato)+" g"} cada).`);
+    const mv=(r.motivos||[]).filter(x=>x&&x.ef!=="eq");const ms=(mv.length?mv:(r.motivos||[]).slice(0,1)).slice(0,2).map(x=>String(x.t||x).replace(/\.$/,""));if(ms.length)o.push("Por quê: "+ms.join("; ")+".");if(mv.length){m=novo("racmuda_"+mv.map(x=>x.ef).join(""),5);leve=false}
     if(cn.cn)o.push(`C:N do dia ${f(cn.cn,1)} para a meta ${cn.alvo} (ração, puim da rotina e os 20 L do simbiótico)${cn.faltaC>0.001?`: faltam ${f(cn.faltaC,2)} kg de carbono, ${cn.fareloKg!=null?f(cn.fareloKg,2)+" kg de puim":f(cn.acucarKg,2)+" kg de açúcar"}`:": não falta carbono"}.`);
     if(novo("racao_expl"))o.push("A conta do app: peso médio × camarões vivos × % da tabela do manual, dividida em tratos, e a bandeja ajusta.");
-    const mv0=TU.st.obs.mortosVistos||0;if(mv0>0){grava({tipo:"mortalidade",data:dia+"T06:30",qtd:mv0,obs:"cultivo tutorial: mortos vistos na borda e no fundo"});o.push(`Mortos vistos hoje cedo: ${n0(mv0)} (lançados em Mortalidade).`)}}
+    const mv0=TU.st.obs.mortosVistos||0;if(mv0>0){const ob="cultivo tutorial: mortos vistos na borda e no fundo";
+      const nota=await pelaTela("Mortalidade: + Lançar › Mortalidade",()=>lancarPor("mortalidade",[["qtd",mv0],["obs",ob]]),()=>recsAll.some(r=>r.tipo==="mortalidade"&&r.data.slice(0,10)===dia),()=>{if(!recsAll.some(r=>r.tipo==="mortalidade"&&r.data.slice(0,10)===dia))grava({tipo:"mortalidade",data:dia,qtd:mv0,obs:ob})});
+      o.push(`Mortos vistos hoje cedo: ${n0(mv0)} (lançados em Mortalidade).${nota}`)}}
   const jm=janelaMuda(toDate(dia));if(jm.on&&!TU.jm&&pv){o.push(`Começa a janela de muda (${jm.qual}): ração −40%, OD ≥ 80% (5,5 mg/L), alcalinidade ≥ 150 e nada de rodo ou biometria.`);m=true;leve=false}TU.jm=jm.on;
   if(novo("bomdia"))leve=false;
   poe({txt:o.filter(Boolean).join(" "),m,leve,tela:pv?["hoje","diario_hoje"]:["ajustes","preparo_passos"]})}
 
-function lancaLeitura(meds,d){const v={};meds.forEach(e=>{const k=MED[e.p.k];v[k]=e.r.v});
-  grava({tipo:"leitura",data:d.dia+"T"+d.hm,valores:v,obs:"cultivo tutorial"});
-  if(v.ss!=null)ritual(d.dia,{cone:true});if(v.cl!=null&&v.cl<=0.05)prepOk("cloro0");
+async function lancaLeitura(meds,d){const v={};meds.forEach(e=>{const k=MED[e.p.k];v[k]=e.r.v});const quando=d.dia+"T"+d.hm;
+  const sat=v.od!=null?odSat({temp:v.temp,sal:v.sal}):null;
+  const campos=[];["temp","sal"].forEach(k=>{if(v[k]!=null)campos.push([k,v[k]])});Object.keys(v).forEach(k=>{if(k!=="temp"&&k!=="sal"&&k!=="od")campos.push([k,v[k]])});
+  if(v.od!=null)campos.push(sat?["odp",Math.round(v.od/sat*100)]:["od",v.od]);
+  const so=Object.keys(v).every(k=>k==="temp"||k==="ph");/* conferência de sol e pH do meio do dia (sombrite): entra direto para o dedo não repetir o formulário 5 vezes por dia */
+  const demo0=TU.demo;if(so)TU.demo=false;
+  const nota=await pelaTela("Água: + Lançar › Água (parâmetros)",()=>lancarPor("parametros",campos.concat([["obs","cultivo tutorial"]])),()=>recsAll.some(r=>r.tipo==="leitura"&&r.data===quando),()=>{if(!recsAll.some(r=>r.tipo==="leitura"&&r.data===quando))grava({tipo:"leitura",data:quando,valores:v,obs:"cultivo tutorial"})});
+  TU.demo=demo0;  if(v.ss!=null)ritual(d.dia,{cone:true});if(v.cl!=null&&v.cl<=0.05)prepOk("cloro0");
   const dia=TU.E.diaIdx(TU.st),fora=[],partes=[],extra=[];
   Object.keys(v).forEach(k=>{const p=PARAMS.find(x=>x.k===k);if(!p)return;const nv=nivel(k,v[k]);const nome=p.n.split(" (")[0];
     if(k==="cl"){partes.push("cloro "+f(v[k],2)+" mg/L"+(v[k]>0.05?": ainda não zerou, sem bactéria e sem camarão":": zerou"));return}
     partes.push(nome.toLowerCase()+" "+(k==="od"?odT(v[k]):f(v[k],p.d)+(p.u?" "+p.u:""))+(nv&&nv!=="ok"?" ("+(nv==="crit"?"crítico":"fora")+" da faixa "+faixaTxt(k)+")":""));
     if(nv&&nv!=="ok")fora.push(k)});
-  if(v.od!=null&&novo("med_od"))extra.push("O oxigênio aparece em % de saturação, com mg/L entre parênteses; na nossa água 100% é perto de 6 a 6,5 mg/L. A madrugada é a hora mais baixa.");
+  if(v.od!=null&&novo("med_od"))extra.push("O oxigênio entra em % de saturação, como no seu aparelho, e o app converte para mg/L com a temperatura e a salinidade; na nossa água 100% é perto de 6 a 6,5 mg/L. A madrugada é a hora mais baixa.");
   if((v.tan!=null||v.no2!=null)&&novo("med_n"))extra.push(NITRI+" Por isso o app só deixa povoar com amônia e nitrito abaixo de 1 em duas leituras seguidas.");
   if(v.ss!=null&&novo("med_ss"))extra.push(ritTx("cone"));
   if(v.alc!=null&&novo("med_alc"))extra.push("A alcalinidade é a comida mineral da nitrificante 1 (Nitrosomonas); ela gasta a alcalinidade e o pH cai. Faixa 150 a 200.");
   const sai=fora.filter(k=>TU.foraK[k]==null||dia-TU.foraK[k]>7);fora.forEach(k=>TU.foraK[k]=dia);
   if(sai.length){const cs=correcoes(d.dia).filter(c=>c&&c[0]&&c[0]!=="Bicarbonato de rotina"&&!/^Farelo/.test(c[0])).slice(0,3);if(cs.length)extra.push("O que o app manda fazer: "+cs.map(c=>c[0]+(c[1]?" ("+c[1]+")":"")).join("; ")+".")}
   const al=alertas().filter(a=>a[0]==="bad"&&novo("alb_"+a[1].replace(/[\d,.]+/g,"#"),7));al.slice(0,2).forEach(a=>extra.push("🚨 "+a[1]+". "+a[2]));
-  poe({txt:"Medições ("+d.hm+"): "+partes.join("; ")+"."+(extra.length?" "+extra.join(" "):""),m:sai.length>0||al.length>0,leve:!extra.length&&!sai.length,tela:["lancar","manejo_parametros"]})}
+  poe({txt:"Medições ("+d.hm+"): "+partes.join("; ")+"."+(extra.length?" "+extra.join(" "):"")+nota,m:sai.length>0||al.length>0||!!nota,leve:!extra.length&&!sai.length&&!nota,tela:TU.demo?null:["lancar","manejo_parametros"]})}
 
-function lancaAcao(e,d){const st=TU.st,p=e.p,r=e.r,t=e.tipo,dia=d.dia;if(r.ok===false)return;
-  const msg=(r.msg||"").replace(/\s+/g," ").trim();let txt="",why="",m=false,tela=null,leve=false;
-  if(t==="trato"){const n=tratosDoDia(dia).length+1,pri=novo("trato");grava({tipo:"racao",dia,trato:n,data:dia+"T"+d.hm,hora:d.hm,qtd:Math.round(p.g||0),bandeja:"",muda:janelaMuda(toDate(dia)).on,obs:"cultivo tutorial"},"racao_"+dia+"_"+n);
-    poe({txt:`Trato ${n}: ${n0(p.g)} g de ração com Azomite (${f(cfg.doses.azomite,0)} g por kg).`+(pri?" "+ritTx("racao")+" Bandeja conferida 2 h depois.":""),leve:!pri,tela:["lancar","manejo_racao"]});return}
-  if(t==="bandeja"){const tr=tratosDoDia(dia);const u=tr[tr.length-1];const b=st.camarao.bandejaCod;if(u&&b!=null){grava(Object.assign({},u,{bandeja:["Vazia","Pouca","Muita"][b]}),u.id)}if(b===2)poe({txt:msg+" (lançado na bandeja do último trato; amanhã o app baixa a ração)",m:novo("band2",3),tela:["lancar","manejo_racao"]});return}
-  if(t==="povoar"){const n=st.camarao.n0||tanque().pls;prepOk("plok");const ap=apto(),falta=ap.rows.filter(x=>!x.verde).map(x=>x.x[1].toLowerCase()).concat(ap.man.filter(x=>!prep.feitos[x[0]]).map(x=>x[1].toLowerCase()));cfgSet({dataPovoamento:dia});prepOk("p10","p11","p12");
-    gravaG({k:"povoamento",ciclo:cicloAtual(),data:dia,lab:"Laboratório (tutorial)",idade:"PL10",qtd:n,milheiro:PL_MILHEIRO_REF,valor:n/1000*PL_MILHEIRO_REF,salSaco:st.cfg.salLab,testemunha:null});
-    poe({txt:"🦐 "+msg+" "+(falta.length?`Atenção: na tela Apto a povoar ainda faltavam ${falta.length} dos ${ap.total} critérios (${falta.join(", ")}). O piloto povoou porque a regra dele é amônia e nitrito abaixo de 1 em duas leituras.`:"Tanque apto a povoar: todos os critérios verdes.")+" "+prepTx("p12"),m:true,tela:["ajustes","preparo_check"]});return}
-  if(t==="biometria"){const pw=TU.E.leit(st,"peso");if(pw){grava({tipo:"biometria",data:dia+"T"+d.hm,peso:Math.round(pw.v*1000)/1000,n:100,obs:"cultivo tutorial"})}
-    poe({txt:"⚖️ "+msg+" Pesar 50 a 100 camarões juntos e dividir: o peso médio atualiza a biomassa e a ração do app.",m:true,tela:["lancar","manejo_biometria"]});return}
-  if(t==="despesca"){const cm=st.camarao,u=cm.despescas[cm.despescas.length-1];if(u)gravaG({k:"despesca",ciclo:cicloAtual(),tipo:cm.despescado?"TOTAL":"PARCIAL",data:dia,cli:"Cliente (tutorial)",kg:Math.round(u.kg*10)/10,peso:Math.round(u.W*10)/10,preco:u.preco});
-    poe({txt:"🧺 "+msg,m:true,tela:["gestao","producao_despesca"]});return}
+async function lancaAcao(e,d){const st=TU.st,p=e.p,r=e.r,t=e.tipo,dia=d.dia;if(r.ok===false)return;
+  const msg=(r.msg||"").replace(/\s+/g," ").trim();let txt="",why="",m=false,tela=null,leve=false,nota="";
+  if(t==="trato"){const n=tratosDoDia(dia).length+1,pri=novo("trato"),id="racao_"+dia+"_"+n,g=Math.round(p.g||0);racaoDia=null;
+    nota=await pelaTela(`Ração: + Lançar › Trato de ração › trato ${n}`,async()=>{await lancarPor("trato");await esperaQue(()=>scr==="manejo_racao",2000);await espera(300);
+        let el=document.querySelector(`[data-q="${n}"]`);if(!el){await toca("#maisTrato");el=document.querySelector(`[data-q="${n}"]`)}if(!el)throw new Error("a tela de ração não tem a linha do trato "+n);
+        await escreve(el,g);await tocaCom("#salvarTratos",()=>{const x=document.querySelector(`[data-q="${n}"]`);if(x)x.value=g});await dorme(400)},
+      ()=>recsAll.some(x=>x.id===id),()=>{if(!recsAll.some(x=>x.id===id))grava({tipo:"racao",dia,trato:n,data:dia+"T"+d.hm,hora:d.hm,qtd:g,bandeja:"",muda:janelaMuda(toDate(dia)).on,obs:"cultivo tutorial"},id)});
+    poe({txt:`Trato ${n}: ${n0(g)} g de ração com Azomite (${f(cfg.doses.azomite,0)} g por kg).`+(pri?" "+ritTx("racao")+" Bandeja conferida 2 h depois.":"")+nota,leve:!pri&&!nota,m:!!nota,tela:TU.demo?null:["lancar","manejo_racao"]});return}
+  if(t==="bandeja"){const b=st.camarao.bandejaCod;const tr=tratosDoDia(dia);const u=tr[tr.length-1];if(!u||b==null)return;const val=["Vazia","Pouca","Muita"][b];
+    nota=await pelaTela("Bandeja: Lançar › Ração › bandeja do último trato",async()=>{racaoDia=null;await vaiPara("lancar","manejo_racao");const el=document.querySelector(`[data-b="${u.trato}"]`);if(!el)throw new Error("a tela de ração não tem a bandeja do trato "+u.trato);await escreve(el,val);await tocaCom("#salvarTratos",()=>{const x=document.querySelector(`[data-b="${u.trato}"]`);if(x)x.value=val});await dorme(400)},
+      ()=>{const x=recsAll.find(y=>y.id===u.id);return x&&x.bandeja===val},()=>{const x=recsAll.find(y=>y.id===u.id)||u;if(x.bandeja!==val)grava(Object.assign({},x,{bandeja:val}),u.id)});
+    poe({txt:msg+(b===2?" (amanhã o app baixa a ração)":"")+nota,m:(b===2&&novo("band2",3))||!!nota,leve:b!==2&&!nota&&!novo("band",30),tela:null});return}
+  if(t==="povoar"){const n=st.camarao.n0||tanque().pls;prepOk("plok");const ap=apto(),falta=ap.rows.filter(x=>!x.verde).map(x=>x.x[1].toLowerCase()).concat(ap.man.filter(x=>!prep.feitos[x[0]]).map(x=>x[1].toLowerCase()));
+    const tT=TU.E.leit(st,"temp");
+    nota=await pelaTela("Povoamento: + Lançar › Povoamento",async()=>{await lancarPor("povoamento",[["data",dia],["lab","Laboratório (tutorial)"],["qtd",n],["salSaco",st.cfg.salLab],["tempSaco",tT?tT.v:""],["testemunha",""]])},
+      ()=>gest.some(g=>g.k==="povoamento"&&g.data===dia),()=>{if(!gest.some(g=>g.k==="povoamento"&&g.data===dia))gravaG({k:"povoamento",ciclo:cicloAtual(),data:dia,lab:"Laboratório (tutorial)",idade:"PL10",qtd:n,milheiro:PL_MILHEIRO_REF,valor:n/1000*PL_MILHEIRO_REF,salSaco:st.cfg.salLab});if(cfg.dataPovoamento!==dia)cfgSet({dataPovoamento:dia})});
+    prepOk("p10","p11","p12");
+    poe({txt:"🦐 "+msg+" "+(falta.length?`Atenção: na tela Apto a povoar ainda faltavam ${falta.length} dos ${ap.total} critérios (${falta.join(", ")}). O piloto povoou porque a regra dele é amônia e nitrito abaixo de 1 em duas leituras.`:"Tanque apto a povoar: todos os critérios verdes.")+" "+prepTx("p12")+nota,m:true,tela:["ajustes","preparo_check"]});return}
+  if(t==="biometria"){const pw=TU.E.leit(st,"peso");const nb=+(msg.match(/\((\d+) camar/)||[0,30])[1];
+    if(pw){const pt=Math.round(pw.v*nb*10)/10;nota=await pelaTela("Biometria: + Lançar › Biometria",()=>lancarPor("biometria",[["n",nb],["pesoTotal",pt],["obs","cultivo tutorial"]]),()=>recsAll.some(r=>r.tipo==="biometria"&&r.data.slice(0,10)===dia),()=>{if(!recsAll.some(r=>r.tipo==="biometria"&&r.data.slice(0,10)===dia))grava({tipo:"biometria",data:dia,peso:Math.round(pw.v*1000)/1000,n:nb,pesoTotal:pt,obs:"cultivo tutorial"})})}
+    poe({txt:"⚖️ "+msg+" Pesar 50 a 100 camarões juntos e dividir: o peso médio atualiza a biomassa e a ração do app."+nota,m:true,tela:TU.demo?null:["lancar","manejo_biometria"]});return}
+  if(t==="despesca"){const cm=st.camarao,u=cm.despescas[cm.despescas.length-1];const tipo=cm.despescado?"TOTAL":"PARCIAL";
+    if(u)nota=await pelaTela("Despesca: + Lançar › Despesca",()=>lancarPor("despesca",[["tipo",tipo],["data",dia],["cli","Cliente (tutorial)"],["kg",Math.round(u.kg*10)/10],["peso",Math.round(u.W*10)/10],["preco",u.preco]]),()=>gest.some(g=>g.k==="despesca"&&g.data===dia),()=>{if(!gest.some(g=>g.k==="despesca"&&g.data===dia))gravaG({k:"despesca",ciclo:cicloAtual(),tipo,data:dia,cli:"Cliente (tutorial)",kg:Math.round(u.kg*10)/10,peso:Math.round(u.W*10)/10,preco:u.preco})});
+    poe({txt:"🧺 "+msg+(tipo==="TOTAL"?" Na despesca total o app fecha o ciclo e guarda o resultado no Histórico.":"")+nota,m:true,tela:["gestao","producao_historico"]});return}
   if(t==="encher"){prepOk("p1","p2","p3");txt="Tanque cheio. "+msg;why=prepTx("p2");tela=["ajustes","preparo_passos"];m=true}
   else if(t==="aeracao"){if(!novo("aer_"+p.nivel,30))return;txt=msg;why=p.nivel==="max"&&st.camarao.povoado!=null?ritTx("acad"):"";leve=!why}
   else if(t==="sombrite"){if(!novo("somb_"+(p.fechar?1:0),10))return;txt=msg;leve=true}
-  else if(t==="rodo"){agendaOk(dia,"rodo");txt="🧹 Rodo no fundo e nos difusores.";why="Toda semana, fora da janela de muda: evita lodo parado e sulfeto.";tela=["hoje","diario_hoje"]}
-  else if(t==="prebiotico"){prepOk("p7");txt="🪣 Balde novo de prebiótico.";why=novo("preb")?ritTx("simb"):"";leve=!why;tela=["hoje","manejo_ritual"]}
+  else if(t==="rodo"){const naAgenda=agendaDo(dia).some(x=>x.k==="rodo");if(naAgenda)nota=await pelaTela("Agenda: Hoje › Agenda › Rodo",async()=>{await vaiPara("hoje","diario_hoje");const el=document.querySelector('[data-ag="rodo"]');if(!el)throw new Error("a agenda de hoje não mostrou a caixinha do rodo");if(!el.checked)await toca(el);await dorme(300)},()=>{const ag=recs.find(r=>r.id==="agenda_"+dia);return !!(ag&&ag.feitos&&ag.feitos.rodo)},()=>agendaOk(dia,"rodo"));else agendaOk(dia,"rodo");
+    txt="🧹 Rodo no fundo e nos difusores, marcado na Agenda."+(naAgenda?"":" (A agenda do app sugere o rodo às segundas; o piloto do jogo passa num dia fixo da semana do cultivo. Marquei direto.)");why="Toda semana, fora da janela de muda: evita lodo parado e sulfeto."}
+  else if(t==="prebiotico"){prepOk("p7");txt="🪣 Balde novo de prebiótico.";why=novo("preb")?ritTx("simb"):"";leve=!why}
   else if(t==="simbio_iniciar"){prepOk("p8");const pri=novo("simbini",400);txt=(pri?"🪣 Bombona do simbiótico começou. ":"🪣 Bombona: ")+msg;why=pri?prepTx("p8"):"";leve=!pri;m=pri;tela=pri?["ajustes","preparo_passos"]:null}
-  else if(t==="simbiotico"){ritual(dia,{simb:true});const L=p.L||20;grava({tipo:"aplicacao",data:dia+"T"+d.hm,produto:"Simbiótico da bombona",qtd:L,un:"L",obs:"cultivo tutorial"});txt=`🪣 Simbiótico: ${n0(L)} L da bombona no tanque.`;why=novo("simb")?ritTx("simb"):"";leve=!why;tela=["hoje","manejo_ritual"]}
   else if(t==="bombona_bicarb"||t==="bombona_ph"||t==="bombona_descartar"||t==="bombona_cat"){txt="Bombona: "+msg;leve=t!=="bombona_descartar";m=t==="bombona_descartar"}
-  else if(PRODT[t]){const [nome,un]=PRODT[t];const q=un==="un"?1:+(p.g||p.mL||p.L||0);if(!(q>0)&&un!=="un")return;
-    grava({tipo:"aplicacao",data:dia+"T"+d.hm,produto:nome,qtd:un==="un"?1:Math.round(q*10)/10,un,obs:"cultivo tutorial"});
-    if(t==="nutrat")ritual(dia,{nutrat:true});if(t==="farelo")ritual(dia,{farelo:true});
-    if(t==="cloro")prepOk("p4");if(t==="mantas")prepOk("p13");if(t==="inocular_nitrificante"||(t==="bicarbonato"&&st.camarao.povoado==null))prepOk("p5","p6");
-    txt="🧴 "+(msg||nome+": "+q+" "+un);tela=["lancar","manejo_aplicacoes"];
-    const W={cloro:prepTx("p4"),bicarbonato:st.camarao.povoado==null?prepTx("p6"):"Bicarbonato de rotina, todo dia junto com a ração: sem ele a alcalinidade e o pH despencam.",nh4cl:"Cloreto de amônio na maturação: 1 mg/L do sal por dia (20 g em 20 m³), comida da nitrificante 1 (Nitrosomonas) antes de ter camarão (tese do Pimentel 2025; decisão do Wagner).",inocular_nitrificante:"Nitrificante comercial: já traz os dois personagens. "+NITRI,mantas:prepTx("p13"),nutrat:ritTx("nutrat"),farelo:ritTx("farelo"),acucar:"Açúcar só com amônia acima de 1: carbono rápido para as heterotróficas comerem a amônia.",acido_fosforico:"Ácido fosfórico para baixar o pH (caderno Só Bioflocos): pouco por vez e pH de novo 1 hora depois.",cal_hidratada:"Cal hidratada: dose pequena, no máximo 100 a 200 g por vez, pH antes e 1 hora depois (manual, cap. 4).",kcl:"Potássio abaixo do valor da tabela pela salinidade (manual 3.1).",mgso4:"Magnésio abaixo do valor da tabela pela salinidade (manual 3.1).",gesso:"Gesso para repor cálcio (manual 3.3).",probiotico:ritTx("simb"),oxitrat:"Oxitrat: oxigênio de emergência."}[t]||"";
-    why=novo("ap_"+t)?W:"";leve=!why&&["nutrat","farelo","bicarbonato","nh4cl"].includes(t);m=!!why&&!["nutrat","farelo","bicarbonato"].includes(t)}
+  else if(PRODT[t]){const [nome,un]=PRODT[t];const q=un==="un"?1:Math.round(+(p.g||p.mL||p.L||0)*10)/10;if(!(q>0))return;const quando=d.dia+"T"+d.hm;
+    const ja=()=>recsAll.some(x=>x.tipo==="aplicacao"&&x.data===quando&&x.produto===nome);
+    if(un==="un"){/* nitrificante e telas não estão na lista de Aplicação do app (saem do Estoque pela unidade): marca o passo do Preparo pela tela */
+      const pk=t==="mantas"?"p13":null;nota=pk?await pelaTela("Preparo: Ajustes › Dia 0 a 21 › telas",async()=>{await vaiPara("ajustes","preparo_passos");const el=document.querySelector(`[data-prep="${pk}"]`);if(!el)throw new Error("o Preparo não tem o passo das telas");if(!el.checked)await toca(el);await dorme(300)},()=>!!prep.feitos[pk],()=>prepOk(pk)):"";
+      if(!ja())grava({tipo:"aplicacao",data:quando,produto:nome,qtd:1,un:"un",obs:"cultivo tutorial"})}
+    else nota=await pelaTela(`Aplicação: + Lançar › Aplicação de insumo › ${nome}`,()=>lancarPor("aplicacao",[["produto",nome],["qtd",q],["un",un],["obs","cultivo tutorial"]]),ja,()=>{if(!ja())grava({tipo:"aplicacao",data:quando,produto:nome,qtd:q,un,obs:"cultivo tutorial"})});
+    if(t==="nutrat")ritual(dia,{nutrat:true});if(t==="farelo")ritual(dia,{farelo:true});if(t==="simbiotico")ritual(dia,{simb:true});
+    if(t==="cloro")prepOk("p4");if(t==="inocular_nitrificante"||(t==="bicarbonato"&&st.camarao.povoado==null))prepOk("p5","p6");
+    txt="🧴 "+(msg||nome+": "+q+" "+un);tela=TU.demo?null:["lancar","manejo_aplicacoes"];
+    const W={cloro:prepTx("p4"),bicarbonato:st.camarao.povoado==null?prepTx("p6"):"Bicarbonato de rotina, todo dia junto com a ração: sem ele a alcalinidade e o pH despencam.",nh4cl:"Cloreto de amônio na maturação: 1 mg/L do sal por dia (20 g em 20 m³), comida da nitrificante 1 (Nitrosomonas) antes de ter camarão (tese do Pimentel 2025; decisão do Wagner).",inocular_nitrificante:"Nitrificante comercial: já traz os dois personagens. "+NITRI,mantas:prepTx("p13"),nutrat:ritTx("nutrat"),farelo:ritTx("farelo"),simbiotico:ritTx("simb"),acucar:"Açúcar só com amônia acima de 1: carbono rápido para as heterotróficas comerem a amônia.",acido_fosforico:"Ácido fosfórico para baixar o pH (caderno Só Bioflocos): pouco por vez e pH de novo 1 hora depois.",cal_hidratada:"Cal hidratada: dose pequena, no máximo 100 a 200 g por vez, pH antes e 1 hora depois (manual, cap. 4).",kcl:"Potássio abaixo do valor da tabela pela salinidade (manual 3.1).",mgso4:"Magnésio abaixo do valor da tabela pela salinidade (manual 3.1).",gesso:"Gesso para repor cálcio (manual 3.3).",probiotico:ritTx("simb"),oxitrat:"Oxitrat: oxigênio de emergência."}[t]||"";
+    why=novo("ap_"+t)?W:"";leve=!why&&!nota&&["nutrat","farelo","bicarbonato","nh4cl","simbiotico"].includes(t);m=(!!why&&!["nutrat","farelo","bicarbonato","simbiotico"].includes(t))||!!nota}
   else{if(!msg||!novo("x_"+t,7))return;txt=msg;leve=true}
-  poe({txt:txt+(why?" "+why:""),m,leve,tela})}
+  if(nota){m=true;leve=false}
+  poe({txt:txt+(why?" "+why:"")+nota,m,leve,tela})}
 
-function fimTxt(){const R=TU.st.fim||TU.E.relatorio(TU.st);return `Fim do ciclo tutorial. Sobrevivência ${f(R.sobrevivencia,1)}%, ${f(R.kg,1)} kg de camarão de ${f(R.pesoFinal,1)} g${R.fcr?", conversão "+f(R.fcr,2):""}, ${R.dias} dias de cultivo. Todos os lançamentos ficaram nas telas do app: Linha do tempo, Gráficos, PDF do ciclo, Estoque e Ciclo. Para começar outro, use Recomeçar do zero.`}
+function fimTxt(){const R=TU.st.fim||TU.E.relatorio(TU.st);return `Fim do ciclo tutorial. Sobrevivência ${f(R.sobrevivencia,1)}%, ${f(R.kg,1)} kg de camarão de ${f(R.pesoFinal,1)} g${R.fcr?", conversão "+f(R.fcr,2):""}, ${n0(R.dias)} dias de cultivo. Tudo ficou nas telas do app: Linha do tempo, Gráficos, PDF do ciclo, Estoque e Histórico de ciclos.`+(TU.falhas.length?` ${TU.falhas.length} lançamento(s) não passaram pelo botão e foram direto; a lista está na tela Cultivo tutorial.`:" Todos os lançamentos do Play passaram pelos botões do app.")+" Para começar outro, use Recomeçar do zero."}
 
-/* ---- relógio da aula: mostra um item por vez; sem item na fila, anda uma hora ---- */
-function mostra(it){TU.atual=it;legenda(it.txt);barra();if(it.tela&&TU.telas&&!TU.pula){const[g,s]=it.tela;if(scr!==s)go(g,s);else render()}else render();const tok=++TU.tok;
-  if(it.leve||!TU.voz||!window.speechSynthesis){TU.falando=false;TU.ate=performance.now()+(it.leve?1300:Math.min(14000,Math.max(2500,it.txt.length*55)))/VEL[TU.vel].k;return}
-  TU.falando=true;fala(it.txt,()=>{if(tok===TU.tok)TU.falando=false})}
-function fala(t,depois){try{speechSynthesis.cancel();const ft=t.replace(/[🦐⚖️🧺🧴🪣🧹⚠️🚨🎓]/gu,"").replace(/(\d),(\d)/g,"$1 vírgula $2").replace(/C:N/g,"C N").replace(/mg\/L/g,"miligramas por litro").replace(/m³/g,"metros cúbicos").replace(/m²/g,"por metro quadrado").replace(/°C/g,"graus").replace(/%/g," por cento");
-  const partes=ft.match(/[^.;:!?]+[.;:!?]*/g)||[ft];let fim=false;const acabou=()=>{if(fim)return;fim=true;clearTimeout(TU.trava);depois&&depois()};TU.trava=setTimeout(acabou,ft.length*95/(TU.vel?1.3:1)+4000);
+/* ---- mostrar um item: tela, legenda e voz; espera acabar (ou a pausa) ---- */
+async function mostra(it){if(it.tela&&TU.telas&&TU.rodando&&!TU.pula){try{await vaiPara(it.tela[0],it.tela[1])}catch(e){if(e===PULOU)throw e;go(it.tela[0],it.tela[1])}}
+  legenda(it.txt);barra();const tok=++TU.tok;let fim=false;
+  if(it.leve||!TU.voz||!window.speechSynthesis){await espera(it.leve?1300:Math.min(14000,Math.max(2500,it.txt.length*55)))}
+  else{TU.falando=true;fala(it.txt,()=>{fim=true});while(!fim&&tok===TU.tok)await dorme(120);TU.falando=false}
+  if(tok!==TU.tok||!TU.rodando)return false;return true}
+async function esvazia(){if(TU.pula)return;while(TU.fila.length){await rodando();const it=TU.fila.shift();let ok=false;try{ok=await mostra(it)}catch(e){if(e===PULOU){TU.fila.unshift(it);throw e}}if(!ok){TU.fila.unshift(it);await rodando()}else if(it.fim){TU.rodando=false;barra()}}}
+function fala(t,depois){try{speechSynthesis.cancel();const ft=t.replace(/[🦐⚖️🧺🧴🪣🧹⚠️🚨🎓👆]/gu,"").replace(/(\d)\.(\d{3})/g,"$1$2").replace(/(\d),(\d)/g,"$1 vírgula $2").replace(/C:N/g,"C N").replace(/mg\/L/g,"miligramas por litro").replace(/m³/g,"metros cúbicos").replace(/m²/g,"por metro quadrado").replace(/°C/g,"graus").replace(/%/g," por cento");
+  const partes=ft.match(/[^.;:!?]+[.;:!?]*/g)||[ft];let fim=false;const acabou=()=>{if(fim)return;fim=true;clearTimeout(TU.trava);depois&&depois()};TU.trava=setTimeout(acabou,ft.length*95/[1,1.25,1.5][TU.vel]+4000);
   const vs=speechSynthesis.getVoices(),vz=vs.find(v=>/pt[-_]BR/i.test(v.lang)&&/google/i.test(v.name))||vs.find(v=>/pt[-_]BR/i.test(v.lang))||vs.find(v=>/^pt/i.test(v.lang));
-  partes.forEach((p,i)=>{const u=new SpeechSynthesisUtterance(p.trim());u.lang="pt-BR";if(vz)u.voice=vz;u.rate=[1.05,1.3,1.6][TU.vel];if(i===partes.length-1){u.onend=acabou;u.onerror=acabou}speechSynthesis.speak(u)})}catch(e){depois&&depois()}}
+  partes.forEach((p,i)=>{if(!p.trim()){if(i===partes.length-1)acabou();return}const u=new SpeechSynthesisUtterance(p.trim());u.lang="pt-BR";if(vz)u.voice=vz;u.rate=[1.05,1.3,1.6][TU.vel];if(i===partes.length-1){u.onend=acabou;u.onerror=acabou}speechSynthesis.speak(u)})}catch(e){depois&&depois()}}
 function calaVoz(){TU.tok++;TU.falando=false;try{speechSynthesis.cancel()}catch(e){}}
-function tique(){if(!TU.rodando||TU.pula)return;const now=performance.now();
-  if(TU.atual&&(TU.falando||now<TU.ate))return;
-  if(TU.atual&&TU.atual.fim){pausa();return}
-  TU.atual=null;let guarda=0;while(!TU.fila.length&&!TU.st.fim&&guarda++<6)hora();
-  if(TU.fila.length)mostra(TU.fila.shift());else if(TU.st.fim)pausa();salvaTalvez()}
-setInterval(tique,120);
-/* ⏭ Próxima: pula a rotina repetida e para no próximo acontecimento (fase nova, povoamento, biometria, alerta vermelho, medida que sai da faixa depois de 7 dias dentro, janela de muda, fim). Os lançamentos do caminho ficam todos gravados. */
-function proxima(){if(TU.pula||TU.st.fim)return;calaVoz();TU.atual=null;TU.fila=TU.fila.filter(x=>x.m);if(TU.fila.length){TU.rodando=true;barra();return}
-  TU.pula=true;TU.rodando=true;const d0=TU.E.diaIdx(TU.st);barra();legenda("⏭ Pulando a rotina igual…");
-  const lote=()=>{if(!TU.pula)return;for(let i=0;i<24&&!TU.st.fim;i++){hora();TU.fila=TU.fila.filter(x=>x.m);if(TU.fila.length)break}
-    const dd=TU.E.diaIdx(TU.st)-d0;
-    if(TU.fila.length||TU.st.fim||dd>=PULA_MAX){TU.pula=false;if(!TU.fila.length&&!TU.st.fim)poe({txt:`Pulei ${dd} dias de rotina igual, sem nada novo. Dê ⏭ de novo para continuar pulando.`,m:true});render();barra();salva();return}
-    legenda(`⏭ Pulando a rotina igual… ${diaTxt(TUT_DIA)}`);setTimeout(lote,0)};setTimeout(lote,30)}
-function pausa(){TU.rodando=false;TU.pula=false;calaVoz();if(TU.atual&&!TU.atual.fim)TU.fila.unshift(TU.atual);TU.atual=null;barra();salva()}
-function play(){if(!TU.st||TU.st.fim&&!TU.fila.length)return;if(TU.voz)fala(" ",()=>{});/* iPhone: a primeira fala tem que nascer do toque */TU.rodando=true;barra()}
-async function salva(){try{await idb.set("tut_st",{st:TU.st,visto:TU.visto,foraK:TU.foraK,fase:TU.fase,evN:TU.evN,jm:TU.jm,manha:TU.manha,fila:TU.fila,fim:TU.fim,n:TU.n})}catch(e){}TU.salvo=performance.now()}
+
+/* ---- Play: um dia atrás do outro, com o dedo e a voz ---- */
+async function roda(){if(TU.ocup)return;TU.ocup=true;try{
+  while(TU.rodando&&!TU.pula){TU.demo=TU.telas;
+    await esvazia();if(TU.st.fim){if(!TU.fila.length){TU.rodando=false;barra();break}continue}
+    await hora();await dorme(10);salvaTalvez();barra()}
+  }catch(e){if(e!==PULOU)console.error(e)}finally{TU.ocup=false;TU.demo=false;if(mao)mao.hidden=true;hospeda()}}
+setInterval(()=>{if(TU.on){hospeda();if(TU.rodando&&!TU.ocup&&!TU.pula)roda()}},300);
+/* ⏭ Próxima: pula a rotina repetida e para no próximo acontecimento (fase nova, povoamento, biometria, alerta vermelho, medida que sai da faixa depois de 7 dias dentro, janela de muda, fim). Os lançamentos do caminho entram direto, sem o dedo. */
+async function proxima(){if(TU.pula||TU.st.fim&&!TU.fila.length)return;calaVoz();TU.pula=true;fechaDlg();await esperaQue(()=>!TU.ocup,8000);TU.demo=false;
+  TU.fila=TU.fila.filter(x=>x.m);const d0=TU.E.diaIdx(TU.st);barra();legenda("⏭ Pulando a rotina igual…");
+  try{while(!TU.fila.length&&!TU.st.fim&&TU.E.diaIdx(TU.st)-d0<PULA_MAX){for(let i=0;i<24&&!TU.st.fim;i++){await hora();TU.fila=TU.fila.filter(x=>x.m);if(TU.fila.length)break}legenda(`⏭ Pulando a rotina igual… ${diaTxt(TUT_DIA)}`);await dorme(0)}}catch(e){console.error(e)}
+  const dd=TU.E.diaIdx(TU.st)-d0;if(!TU.fila.length&&!TU.st.fim)poe({txt:`Pulei ${dd} dias de rotina igual, sem nada novo. Dê ⏭ de novo para continuar pulando.`,m:true});
+  TU.pula=false;TU.rodando=true;render();barra();salva()}
+function pausa(){TU.rodando=false;calaVoz();barra();salva()}
+function play(){if(!TU.st||(TU.st.fim&&!TU.fila.length))return;if(TU.voz)fala(" ",()=>{});/* iPhone: a primeira fala tem que nascer do toque */TU.rodando=true;barra()}
+async function salva(){try{await idb.set("tut_st",{st:TU.st,visto:TU.visto,foraK:TU.foraK,fase:TU.fase,evN:TU.evN,jm:TU.jm,manha:TU.manha,fila:TU.fila,fim:TU.fim,n:TU.n,falhas:TU.falhas})}catch(e){}TU.salvo=performance.now()}
 function salvaTalvez(){if(performance.now()-(TU.salvo||0)>15000)salva()}
 
-/* ---- barra de controle (fixa embaixo; cabe no iPhone e no Android) ---- */
+/* ---- barra de controle (fixa embaixo; vai junto para dentro do formulário aberto; cabe no iPhone e no Android) ---- */
 let bar=null,leg=null;
-function monta(){const cs=document.createElement("style");cs.textContent="#tutBar{position:fixed;left:0;right:0;bottom:0;z-index:55;background:var(--card,#fff);border-top:2px solid #2f55d4;box-shadow:0 -4px 16px #0002;padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 8px)}#tutBar .tt{max-width:1000px;margin:0 auto}#tutLeg{font-size:14px;line-height:1.35;max-height:34vh;overflow:auto;margin-bottom:6px;white-space:pre-wrap}#tutBar .row{gap:6px;flex-wrap:wrap}#tutBar .btn{min-height:40px}#tutBar .dia{font-size:12px;opacity:.75;margin-right:auto}body.tut main{padding-bottom:42vh}";document.head.appendChild(cs);document.body.classList.add("tut");
+function monta(){const cs=document.createElement("style");cs.textContent="#tutBar{position:fixed;left:0;right:0;bottom:0;z-index:55;background:var(--card,#fff);color:var(--ink,#111);border-top:2px solid #2f55d4;box-shadow:0 -4px 16px #0002;padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 8px);text-align:left}#tutBar .tt{max-width:1000px;margin:0 auto}#tutLeg{font-size:14px;line-height:1.35;max-height:26vh;overflow:auto;margin-bottom:6px;white-space:pre-wrap}#tutBar .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#tutBar .btn{min-height:40px}#tutBar .dia{font-size:12px;opacity:.75;margin-right:auto}body.tut main{padding-bottom:42vh}#tutMao{position:fixed;z-index:70;font-size:34px;line-height:1;pointer-events:none;transition:left .35s ease,top .35s ease,transform .15s;filter:drop-shadow(0 2px 3px #0006)}#tutMao.bate{transform:scale(.8)}.tutAlvo{outline:3px solid #f5a623!important;outline-offset:2px;border-radius:6px}dialog.tutDlg{margin-top:8px;max-height:calc(100dvh - var(--tutH,160px) - 24px);overflow:auto}";document.head.appendChild(cs);document.body.classList.add("tut");
   bar=document.createElement("div");bar.id="tutBar";bar.innerHTML=`<div class="tt"><div id="tutLeg" aria-live="polite"></div><div class="row"><span class="dia" id="tutDia"></span><button class="btn p" type="button" data-tu="play" id="tuPlay">▶ Play</button><button class="btn" type="button" data-tu="prox" title="Pular a rotina igual">⏭ Próxima</button><button class="btn" type="button" data-tu="vel" id="tuVel"></button><button class="btn" type="button" data-tu="voz" id="tuVoz"></button><button class="btn" type="button" data-tu="telas" id="tuTelas"></button><button class="btn" type="button" data-tu="sair">Sair</button></div></div>`;
   document.body.appendChild(bar);leg=bar.querySelector("#tutLeg");
-  bar.onclick=e=>{const b=e.target.closest("[data-tu]");if(!b)return;const a=b.dataset.tu;
+  bar.addEventListener("click",e=>{const b=e.target.closest("[data-tu]");if(!b)return;e.preventDefault();e.stopPropagation();const a=b.dataset.tu;
     if(a==="play")TU.rodando?pausa():play();else if(a==="prox")proxima();else if(a==="vel"){TU.vel=(TU.vel+1)%VEL.length;barra()}
-    else if(a==="voz"){TU.voz=!TU.voz;if(!TU.voz)calaVoz();barra()}else if(a==="telas"){TU.telas=!TU.telas;barra()}else if(a==="sair")ACOES.tutSair()}}
+    else if(a==="voz"){TU.voz=!TU.voz;if(!TU.voz)calaVoz();barra()}else if(a==="telas"){TU.telas=!TU.telas;barra()}else if(a==="sair"){fechaDlg();ACOES.tutSair()}})}
 function legenda(t){if(leg)leg.textContent=t||""}
-function barra(){if(!bar)return;bar.querySelector("#tuPlay").textContent=TU.st&&TU.st.fim&&!TU.fila.length&&!TU.atual?"✓ Fim":TU.rodando?"⏸ Pausa":"▶ Play";bar.querySelector("#tuVel").textContent=VEL[TU.vel].n;bar.querySelector("#tuVoz").textContent=TU.voz?"🔊":"🔇";bar.querySelector("#tuTelas").textContent=TU.telas?"📺 Telas":"📺 Fixo";
+function barra(){if(!bar)return;bar.querySelector("#tuPlay").textContent=TU.st&&TU.st.fim&&!TU.fila.length&&!TU.rodando?"✓ Fim":TU.rodando?"⏸ Pausa":"▶ Play";bar.querySelector("#tuVel").textContent=VEL[TU.vel].n;bar.querySelector("#tuVoz").textContent=TU.voz?"🔊":"🔇";bar.querySelector("#tuTelas").textContent=TU.telas?"👆 Mostrar":"👆 Não";bar.querySelector("#tuTelas").title=TU.telas?"O dedo usa o app na tela (toque para só lançar e explicar)":"Só lança e explica, sem usar a tela";
   const dd=bar.querySelector("#tutDia");if(dd&&TU.st)dd.textContent="🎓 "+diaTxt(TUT_DIA)}
 
 /* ---- começo: motor do jogo + estado salvo (ou ciclo novo) ---- */
@@ -1728,12 +1790,12 @@ async function liga(){if(!TU.on||TU.E)return;
   try{if(!window.BFEngine)await carregaScript("jogo/engine.js");TU.E=window.BFEngine}catch(e){}
   monta();if(!TU.E){legenda("Não consegui abrir o motor do tanque (precisa de internet na primeira vez). Feche e abra o app de novo.");return}
   TU.E.gancho(gancho);let sv=null;try{sv=await idb.get("tut_st")}catch(e){}
-  if(sv&&sv.st){TU.st=sv.st;Object.assign(TU,{visto:sv.visto||{},foraK:sv.foraK||{},fase:sv.fase||"",evN:sv.evN||0,jm:!!sv.jm,manha:sv.manha||-1,fila:sv.fila||[],fim:!!sv.fim,n:sv.n||0});sincDia();legenda("Cultivo tutorial salvo onde parou. Dê ▶ Play para continuar.")}
+  if(sv&&sv.st){TU.st=sv.st;Object.assign(TU,{visto:sv.visto||{},foraK:sv.foraK||{},fase:sv.fase||"",evN:sv.evN||0,jm:!!sv.jm,manha:sv.manha||-1,fila:sv.fila||[],fim:!!sv.fim,n:sv.n||0,falhas:sv.falhas||[]});sincDia();legenda("Cultivo tutorial salvo onde parou. Dê ▶ Play para continuar.")}
   else{TU.st=TU.E.novoEstado({seed:(Date.now()%1e6)|0,densidade:500,partida:{nh4cl:true,nitrif:true}});const d=sincDia();
     const n=clone(DEFAULTS);Object.assign(n,{nome:"Tanque tutorial",diametro:TU.E.TANK.diam,profundidade:TU.E.TANK.depth,densidade:500,salLab:TU.st.cfg.salLab,dataPovoamento:addDias(d.dia,PREPARO_DIAS),exemplo:false,exemploVisto:true,cicloId:"tut1",cicloInicio:d.dia,plano:{dia1:d.dia,dias:diasAte(15),despesca:addDias(d.dia,PREPARO_DIAS+diasAte(15)),criado:d.dia+"T06:00"}});
     cfg=mergeCfg(n);db.doc("config/atual").set(cfg);prep={feitos:{}};db.doc("config/preparo").set(prep);
-    PROD_SUG.concat([["Cloreto de amônio (maturação)","INSUMO","kg"],["Simbiótico da bombona","INSUMO","L"]]).forEach(s=>gravaG({k:"produto",nome:s[0],grupo:s[1],unidade:s[2],minimo:0},"gtu_"+normTxt(s[0]).replace(/[^a-z0-9]/g,"").slice(0,24)));
-    TU.fase=faseAgora();poe({txt:"🎓 Cultivo tutorial. O app vai fazer um ciclo inteiro sozinho, do enchimento à despesca, num tanque simulado de 20 m³ com 500 camarões por m², o mesmo tanque do jogo. Cada medida, trato e produto entra nas telas do app, como se você lançasse. Nada disso vai para os seus registros reais: este perfil fica só neste aparelho. ⏸ pausa e deixa você olhar qualquer tela; ⏭ Próxima pula a rotina igual.",m:true,tela:["aprenda","aprenda_tutorial"]});legenda("Dê ▶ Play para começar.")}
+    PROD_SUG.concat([["Cloreto de amônio (maturação)","INSUMO","kg"],["Simbiótico (bombona)","INSUMO","L"]]).forEach(s=>gravaG({k:"produto",nome:s[0],grupo:s[1],unidade:s[2],minimo:0},"gtu_"+normTxt(s[0]).replace(/[^a-z0-9]/g,"").slice(0,24)));
+    TU.fase=faseAgora();poe({txt:"🎓 Cultivo tutorial. O app vai fazer um ciclo inteiro sozinho, do enchimento à despesca, num tanque simulado de 20 m³ com 500 camarões por m², o mesmo tanque do jogo. Olhe o dedo 👆: ele usa o app de verdade, tocando em + Lançar, preenchendo o formulário e salvando, do jeito que você faz no tanque. Nada disso vai para os seus registros reais: este perfil fica só neste aparelho. ⏸ pausa e deixa você olhar qualquer tela; ⏭ Próxima pula a rotina igual.",m:true,tela:["aprenda","aprenda_tutorial"]});legenda("Dê ▶ Play para começar.")}
   barra();render()}
 
 /* ---- entrar, sair e recomeçar ---- */
@@ -1741,13 +1803,14 @@ ACOES.tutEntrar=()=>{if(!WEB)return;try{const p=perfilAtual();if(p!=="tutorial")
 ACOES.tutSair=async()=>{if(TU.on){pausa();await salva()}let p="";try{p=localStorage.getItem("bf_perfil_antes")||"";if(p&&p!=="tutorial")localStorage.setItem("bf_perfil",p);else localStorage.removeItem("bf_perfil")}catch(e){}location.reload()};
 ACOES.tutZerar=async()=>{if(!TU.zerar){TU.zerar=true;render();setTimeout(()=>{TU.zerar=false;render()},5000);return}pausa();try{await idb.set("docs_tutorial",{});await idb.set("outbox_tutorial",{});await idb.set("tut_st",null)}catch(e){}location.reload()};
 T.aprenda_tutorial=()=>`<div class="learn"><h2>🎓 Cultivo tutorial</h2>
-<p>O app faz um ciclo inteiro sozinho, do enchimento do tanque à despesca, e explica cada passo por escrito e falando. Ele lança tudo nas telas de verdade do app (água, ração, aplicações, ritual, biometria, mortalidade, povoamento, estoque), então serve para aprender o manejo e o próprio app.</p>
-<ul><li><b>▶ Play / ⏸ Pausa</b>: na pausa você pode abrir qualquer tela e ver o que foi lançado.</li><li><b>⏭ Próxima</b>: pula os dias de rotina igual e para no próximo acontecimento (fase nova, povoamento, biometria, alerta, medida fora da faixa, janela de muda).</li><li><b>1× 2× 4×</b>: velocidade. <b>🔊</b>: liga e desliga a voz. <b>📺</b>: o app muda sozinho para a tela de cada passo, ou fica parado onde você está.</li></ul>
+<p>O app faz um ciclo inteiro sozinho, do enchimento do tanque à despesca, e explica cada passo por escrito e falando. Um dedo 👆 usa o app na sua frente: toca em <b>+ Lançar</b>, escolhe o que vai lançar, digita os valores no formulário e toca em <b>Salvar</b>, igual você faz no tanque. Assim você vê como se usa e confere que cada botão funciona.</p>
+<ul><li><b>▶ Play / ⏸ Pausa</b>: na pausa você pode abrir qualquer tela e ver o que foi lançado.</li><li><b>⏭ Próxima</b>: pula os dias de rotina igual (lança direto, sem o dedo) e para no próximo acontecimento (fase nova, povoamento, biometria, alerta, medida fora da faixa, janela de muda).</li><li><b>1× 2× 4×</b>: velocidade. <b>🔊</b>: liga e desliga a voz. <b>👆</b>: com o dedo usando a tela, ou só lançando e explicando.</li></ul>
 <p>O tanque é o mesmo do jogo (20 m³, 500/m², Salvador em novembro, puim, simbiótico de 20 L por dia, maturação com cloreto de amônio e nitrificante) e as decisões são as do piloto do jogo, o mesmo manejo que os testes conferem. As explicações são os textos do próprio app.</p>
 <p class="muted">Os dados ficam num perfil separado, "Tutorial", só neste aparelho. Nunca vão para a nuvem e não se misturam com os seus registros.</p>
+${TU.falhas.length?`<div class="banner w"><b>Botões que falharam no tutorial (${TU.falhas.length})</b><small>${TU.falhas.slice(-10).map(esc).join("<br>")}</small></div>`:""}
 <div class="row" style="margin-top:10px">${TU.on?`<button class="btn" type="button" data-acao="tutZerar">${TU.zerar?"Confirmar: apagar o tutorial e recomeçar":"↺ Recomeçar do zero"}</button><button class="btn p" type="button" data-acao="tutSair">Sair do tutorial</button>`:WEB?`<button class="btn p" type="button" data-acao="tutEntrar">▶ Abrir o cultivo tutorial</button>`:`<span class="muted">Abra o app pelo endereço wpnjunior.github.io/biofloco para usar o tutorial (aqui ele gravaria junto com os seus dados).</span>`}</div></div>`;
 window.__tutLiga=liga;
-if(TU.on&&/[?&]teste=1/.test(location.search))window.__tut={TU,hora,proxima,play,pausa,salva};
+if(TU.on&&/[?&]teste=1/.test(location.search))window.__tut={TU,hora,proxima,play,pausa,salva,turbo:()=>{VEL.push({n:"T",k:40});TU.vel=VEL.length-1}};
 }
 /* ===================== fim do cultivo tutorial ===================== */
 start();
