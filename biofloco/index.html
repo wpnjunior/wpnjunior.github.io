@@ -639,7 +639,7 @@ async function start(){
   db.doc("config/preparo").onSnapshot(s=>{prep=s.exists?Object.assign({feitos:{}},s.data()):{feitos:{}};later()},e=>{});
   db.collection("gestao").onSnapshot(s=>{gest=s.docs.map(d=>Object.assign({id:d.id},d.data()));carregou.gest=true;talvezSemear();later()},e=>setStatus("Erro ao ler a gestão ("+e.code+")"));
   db.collection("registros").orderBy("data","desc").limit(3000).onSnapshot(s=>{clearTimeout(timer);recsAll=sortRecs(s.docs.map(d=>Object.assign({id:d.id},d.data())));filt();carregou.recs=true;talvezSemear();setStatus("Conectado · tudo salvo na nuvem");later()},e=>setStatus("Erro ao ler os lançamentos ("+e.code+")"));
-  if(perfilAtual()==="tutorial"){const esp=()=>carregou.cfg&&carregou.recs&&carregou.gest?window.__tutLiga():setTimeout(esp,100);esp()}
+  if(WEB&&perfilAtual()==="tutorial"){const esp=()=>carregou.cfg&&carregou.recs&&carregou.gest?window.__tutLiga():setTimeout(esp,100);esp()}
 }
 function filt(){recs=cfg.cicloInicio?recsAll.filter(r=>(r.data||"")>=cfg.cicloInicio):recsAll.slice()}
 function sortRecs(a){return a.sort((x,y)=>x.data<y.data?1:x.data>y.data?-1:0)}
@@ -1588,7 +1588,7 @@ document.addEventListener("change",async e=>{if(e.target.dataset&&e.target.datas
    O app só lança nas próprias telas o que o piloto fez e mediu, e explica com os textos do próprio app (Preparo, Ritual, Agenda, ração e C:N do dia, alertas).
    Tudo fica no perfil "tutorial", só neste aparelho: nunca vai para a nuvem nem se mistura com os registros reais. */
 {
-const TU={on:perfilAtual()==="tutorial",E:null,st:null,rodando:false,voz:true,telas:true,vel:0,fila:[],atual:null,ate:0,falando:false,tok:0,visto:{},foraK:{},alVisto:{},fase:"",pula:false,n:0,ev:[],col:false,lido:{},evN:0,jm:false,zerar:false,manha:-1};
+const TU={on:WEB&&perfilAtual()==="tutorial",E:null,st:null,rodando:false,voz:true,telas:true,vel:0,fila:[],atual:null,ate:0,falando:false,tok:0,visto:{},foraK:{},alVisto:{},fase:"",pula:false,n:0,ev:[],col:false,lido:{},evN:0,jm:false,zerar:false,manha:-1};
 const VEL=[{n:"1×",k:1},{n:"2×",k:2},{n:"4×",k:4}];
 const PULA_MAX=15;/* dias: se nada novo acontecer, para e avisa (o mesmo teto do jogo) */
 const NITRI="Os dois personagens da nitrificação: a nitrificante 1 (Nitrosomonas) come a amônia e solta nitrito; a nitrificante 2 (Nitrobacter e Nitrospira) come o nitrito e solta nitrato.";
@@ -1737,7 +1737,7 @@ async function liga(){if(!TU.on||TU.E)return;
   barra();render()}
 
 /* ---- entrar, sair e recomeçar ---- */
-ACOES.tutEntrar=()=>{try{const p=perfilAtual();if(p!=="tutorial")localStorage.setItem("bf_perfil_antes",p||"");localStorage.setItem("bf_perfil","tutorial")}catch(e){}location.reload()};
+ACOES.tutEntrar=()=>{if(!WEB)return;try{const p=perfilAtual();if(p!=="tutorial")localStorage.setItem("bf_perfil_antes",p||"");localStorage.setItem("bf_perfil","tutorial")}catch(e){}location.reload()};
 ACOES.tutSair=async()=>{if(TU.on){pausa();await salva()}let p="";try{p=localStorage.getItem("bf_perfil_antes")||"";if(p&&p!=="tutorial")localStorage.setItem("bf_perfil",p);else localStorage.removeItem("bf_perfil")}catch(e){}location.reload()};
 ACOES.tutZerar=async()=>{if(!TU.zerar){TU.zerar=true;render();setTimeout(()=>{TU.zerar=false;render()},5000);return}pausa();try{await idb.set("docs_tutorial",{});await idb.set("outbox_tutorial",{});await idb.set("tut_st",null)}catch(e){}location.reload()};
 T.aprenda_tutorial=()=>`<div class="learn"><h2>🎓 Cultivo tutorial</h2>
@@ -1745,7 +1745,7 @@ T.aprenda_tutorial=()=>`<div class="learn"><h2>🎓 Cultivo tutorial</h2>
 <ul><li><b>▶ Play / ⏸ Pausa</b>: na pausa você pode abrir qualquer tela e ver o que foi lançado.</li><li><b>⏭ Próxima</b>: pula os dias de rotina igual e para no próximo acontecimento (fase nova, povoamento, biometria, alerta, medida fora da faixa, janela de muda).</li><li><b>1× 2× 4×</b>: velocidade. <b>🔊</b>: liga e desliga a voz. <b>📺</b>: o app muda sozinho para a tela de cada passo, ou fica parado onde você está.</li></ul>
 <p>O tanque é o mesmo do jogo (20 m³, 500/m², Salvador em novembro, puim, simbiótico de 20 L por dia, maturação com cloreto de amônio e nitrificante) e as decisões são as do piloto do jogo, o mesmo manejo que os testes conferem. As explicações são os textos do próprio app.</p>
 <p class="muted">Os dados ficam num perfil separado, "Tutorial", só neste aparelho. Nunca vão para a nuvem e não se misturam com os seus registros.</p>
-<div class="row" style="margin-top:10px">${TU.on?`<button class="btn" type="button" data-acao="tutZerar">${TU.zerar?"Confirmar: apagar o tutorial e recomeçar":"↺ Recomeçar do zero"}</button><button class="btn p" type="button" data-acao="tutSair">Sair do tutorial</button>`:`<button class="btn p" type="button" data-acao="tutEntrar">▶ Abrir o cultivo tutorial</button>`}</div></div>`;
+<div class="row" style="margin-top:10px">${TU.on?`<button class="btn" type="button" data-acao="tutZerar">${TU.zerar?"Confirmar: apagar o tutorial e recomeçar":"↺ Recomeçar do zero"}</button><button class="btn p" type="button" data-acao="tutSair">Sair do tutorial</button>`:WEB?`<button class="btn p" type="button" data-acao="tutEntrar">▶ Abrir o cultivo tutorial</button>`:`<span class="muted">Abra o app pelo endereço wpnjunior.github.io/biofloco para usar o tutorial (aqui ele gravaria junto com os seus dados).</span>`}</div></div>`;
 window.__tutLiga=liga;
 if(TU.on&&/[?&]teste=1/.test(location.search))window.__tut={TU,hora,proxima,play,pausa,salva};
 }
