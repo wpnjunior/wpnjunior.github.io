@@ -972,7 +972,7 @@
           if (dia - P.mat0 >= pf.maturar && okHoje && (P.okOntem || pf.maturar === 0)) {
             /* checklist do dia do povoamento (manual cap. 7): amônia e nitrito < 1 e caindo, cone 2–5, alcalinidade ≥ 150, pH 7,5 a PH_POV (8,3, tese do Pimentel; Wagner 29/11); e Ca, Mg e K medidos (manual: 1×/semana) */
             const n3 = st.leituras.filter(l => l.k === "no3" && l.t >= st.t - 5 * 1440).slice(-2), n3ok = n3.length === 2 && n3[0].v > 0 && n3[1].v >= n3[0].v; /* Wagner 29/11 (cartão): a cartela do kit saiu do 0 em 2 leituras seguidas e não caiu (regra do app; a 1ª cor do kit é 10) */
-            const co = medir(st, "cone").v, al = medir(st, "alk").v, ph = medir(st, "ph").v, od = medir(st, "od").v, tp = medir(st, "temp").v, ok = pf.maturar === 0 || pf.checklist === false || (n3ok && co >= 2 && co <= 5 && al >= 150 && ph >= 7.5 && ph <= PH_POV && od > 5 && tp >= 26 && tp <= 30); /* manual cap. 7: OD acima de 5 mg/L e 26 a 30 °C também */
+            const co = medir(st, "cone").v, al = medir(st, "alk").v, ph = medir(st, "ph").v, od = medir(st, "od").v, tp = medir(st, "temp").v, sl = medir(st, "sal").v, ok = pf.maturar === 0 || pf.checklist === false || (sl >= 20 && sl <= 25 /* manual cap. 7: salinidade 20–25 ppt no dia do povoamento (pedido do fio do tutorial, 29/11) */ && n3ok && co >= 2 && co <= 5 && al >= 150 && ph >= 7.5 && ph <= PH_POV && od > 5 && tp >= 26 && tp <= 30); /* manual cap. 7: OD acima de 5 mg/L e 26 a 30 °C também */
             if (ok) { if (pf.minerais) minerais(); A("azomite_racao", { gkg: AZO_GKG }); A("povoar", { densidade: pf.dens, aclimatar: pf.aclimatar }); P.fase = 3; P.d.simb = dia; }
             else if (pf.bicarb && al < 150) corrigeAlk(al, ph, false); }
           P.okOntem = okHoje; }
@@ -1028,7 +1028,7 @@
   /* ---------- manejo da Ajuda nos desafios (teste t_desafios e modo automático do jogo) ---------- */
   function E_phAlto(s) { const p = leit(s, "ph", 8); return p && p.v > PH_MAX; }
   function desafioManejo(s, id, t0, inicio) { const d = { id }, V = s.agua.V / 1000;
-    if (inicio) { ["od", "temp", "ph", "tan", "no2", "alk", "cone"].forEach(k => medir(s, k)); s.obsEspuma = espuma(s);
+    if (inicio) { if (id === "cloro") acao(s, "tiossulfato", { g: 60 }); /* primeiro passo da ajuda, antes das medições (29/11) */ ["od", "temp", "ph", "tan", "no2", "alk", "cone"].forEach(k => medir(s, k)); s.obsEspuma = espuma(s);
     const tan = leit(s, "tan").v, od = leit(s, "od").v, alk = leit(s, "alk").v, cone = leit(s, "cone").v, ph = leit(s, "ph").v, T = leit(s, "temp").v;
     if (tan > 1) { acao(s, "acucar", { g: Math.round(tan * V * 20) }); acao(s, "nutrat", { mL: 40 }); if (s.bombona.fase === "simbio") acao(s, "simbiotico"); }
     if (od < 5 || d.id === "noite") { acao(s, "aeracao", { nivel: "max" }); acao(s, "nutrat", { mL: 40 }); if ((cone > 15 || d.id === "noite") && !s.estufa.decantador) acao(s, "decantador"); } /* ajuda da madrugada: "Ligue o decantador" (28/11: antes só com cone acima de 15) */
@@ -1040,7 +1040,7 @@
     if (d.id === "sal") { const ad = appDoses(s).find(x => x.k === "agua_doce"); if (ad) acao(s, "agua_doce", { L: ad.qtd }); } // dose do celular: até 2 ppt por vez
     if (d.id === "caibra") { const k = medir(s, "k").v, sl = medir(s, "sal").v; acao(s, "kcl", { g: Math.round((0.95 * 399 * sl / 35 - k) * V / 0.524) }); }
     if (d.id === "sulfeto") { acao(s, "aeracao", { nivel: "max" }); acao(s, "rodo"); if (!s.estufa.decantador) acao(s, "decantador"); }
-    if (d.id === "cloro") { acao(s, "tiossulfato", { g: 60 }); acao(s, "aeracao", { nivel: "max" }); }
+    if (d.id === "cloro") acao(s, "aeracao", { nivel: "max" });
     if (d.id === "vibrio") { acao(s, "aeracao", { nivel: "max" }); }   return; }
     if (d.id === "verde" && s.t - t0 >= 12 * 60 && s.t - t0 < 13 * 60) { medir(s, "tan"); const ac = appDoses(s).find(x => x.k === "acucar"); if (ac) acao(s, "acucar", { g: ac.qtd }); } /* celular: açúcar de novo se a amônia seguir acima de 1 (dissolvido, ao longo do dia) */
     if (d.id === "verde" && s.t - t0 <= 6 * 60) { medir(s, "ph"); medir(s, "tan"); const ac = appDoses(s).find(x => x.k === "acido_fosforico"); if (ac) acao(s, "acido_fosforico", { mL: ac.qtd }); } /* app: medir o pH 1 h depois e repetir em doses pequenas */
