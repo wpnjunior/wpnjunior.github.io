@@ -536,7 +536,7 @@
     switch (tipo) {
       case "encher": {
         if (a.cheio) { ok = false; msg = "O tanque já está cheio."; break; }
-        const S = clamp(p.sal || 25, 5, 40), g = S / 35;
+        const S = clamp(p.sal || 25, 5, 40), g = S / 35; st.cfg.salLab = S; /* Wagner 29/11: as PL são pedidas ao laboratório na salinidade do tanque (manual cap. 7: até 2 ppt de diferença) */
         Object.assign(a, { cheio: true, V: TANK.vol, S, T: st.clima.tAr, alk: 116 * g + 20 * (1 - g), Ca: 412 * g + 10, Mg: 1290 * g + 4, K: 399 * g + 2, P: 0.03,
           DO: doSat(st.clima.tAr, S) * 0.9, CO2: 1.2, TAN: 0.05, NO2: 0.01, NO3: 0.5, Cl: 0, C: 1, OMc: 2, H: 2, Bac: 0, AOB: 2e-4, NOB: 1.5e-4, alg: 0.8, zoo: 0.3, vib: 3.2 });
         a.patog = { wssv: rng(st) < 0.15, imnv: rng(st) < 0.08, nhp: rng(st) < 0.1, ehp: rng(st) < 0.05 };
@@ -947,7 +947,7 @@
       if ((b.fase === "vazia" || (b.fase === "simbio" && !b.morta && b.litros <= 80 - 20 * (bd.n || 1) + 0.5)) && bd.on && st.t - bd.t0 >= 24 * 60) A("simbio_iniciar");
       if (!bd.on && (st.bombona.fase === "vazia" || uma("balde"))) { A("prebiotico", { x: lx() }); if (bd.on) bd.t0 -= bd.t0 % 60; } }
     if (pf.prep) {
-      if (!a.cheio) { st.salAlvo = pf.sal; A("encher", { sal: pf.sal }); if (pf.cloro > 0) A("cloro", { g: Math.round(pf.cloro * Vm3(st) / 0.65) }); A("aeracao", { nivel: "max" }); if (pf.telas && !st.estufa.mantas && !(st.estoque.mantas > 0)) A("comprar", { item: "mantas" }); P.fase = 1; return; } /* telas compradas no enchimento para chegar antes da maturação (manual 5.2) */
+      if (!a.cheio) { st.salAlvo = pf.sal; A("encher", { sal: pf.sal }); if (pf.salLab) st.cfg.salLab = pf.salLab; /* teste: PL vindas noutra salinidade */ if (pf.cloro > 0) A("cloro", { g: Math.round(pf.cloro * Vm3(st) / 0.65) }); A("aeracao", { nivel: "max" }); if (pf.telas && !st.estufa.mantas && !(st.estoque.mantas > 0)) A("comprar", { item: "mantas" }); P.fase = 1; return; } /* telas compradas no enchimento para chegar antes da maturação (manual 5.2) */
       if (P.fase === 0) P.fase = cm.n > 0 ? 3 : 1;
       if (P.fase === 1 && h >= 6 && uma("cl")) {
         const lido = pf.cloro > 0 && pf.esperaCloro ? medir(st, "cl").v : 0;
@@ -972,7 +972,7 @@
           if (dia - P.mat0 >= pf.maturar && okHoje && (P.okOntem || pf.maturar === 0)) {
             /* checklist do dia do povoamento (manual cap. 7): amônia e nitrito < 1 e caindo, cone 2–5, alcalinidade ≥ 150, pH 7,5 a PH_POV (8,3, tese do Pimentel; Wagner 29/11); e Ca, Mg e K medidos (manual: 1×/semana) */
             const n3 = st.leituras.filter(l => l.k === "no3" && l.t >= st.t - 5 * 1440).slice(-2), n3ok = n3.length === 2 && n3[0].v > 0 && n3[1].v >= n3[0].v; /* Wagner 29/11 (cartão): a cartela do kit saiu do 0 em 2 leituras seguidas e não caiu (regra do app; a 1ª cor do kit é 10) */
-            const co = medir(st, "cone").v, al = medir(st, "alk").v, ph = medir(st, "ph").v, od = medir(st, "od").v, tp = medir(st, "temp").v, sl = medir(st, "sal").v, ok = pf.maturar === 0 || pf.checklist === false || (sl >= 20 && sl <= 25 /* manual cap. 7: salinidade 20–25 ppt no dia do povoamento (pedido do fio do tutorial, 29/11) */ && n3ok && co >= 2 && co <= 5 && al >= 150 && ph >= 7.5 && ph <= PH_POV && od > 5 && tp >= 26 && tp <= 30); /* manual cap. 7: OD acima de 5 mg/L e 26 a 30 °C também */
+            const co = medir(st, "cone").v, al = medir(st, "alk").v, ph = medir(st, "ph").v, od = medir(st, "od").v, tp = medir(st, "temp").v, sl = medir(st, "sal").v, ok = pf.maturar === 0 || pf.checklist === false || (Math.abs(sl - st.cfg.salLab) <= 2 /* manual cap. 7: até 2 ppt de diferença do laboratório */ && n3ok && co >= 2 && co <= 5 && al >= 150 && ph >= 7.5 && ph <= PH_POV && od > 5 && tp >= 26 && tp <= 30); /* manual cap. 7: OD acima de 5 mg/L e 26 a 30 °C também */
             if (ok) { if (pf.minerais) minerais(); A("azomite_racao", { gkg: AZO_GKG }); A("povoar", { densidade: pf.dens, aclimatar: pf.aclimatar }); P.fase = 3; P.d.simb = dia; }
             else if (pf.bicarb && al < 150) corrigeAlk(al, ph, false); }
           P.okOntem = okHoje; }
