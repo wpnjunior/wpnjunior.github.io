@@ -259,7 +259,7 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
   const PRECOS = { // R$ por kg, L ou unidade (editável). Conferidos em 26/11/2026 (hospital, pesquisa-precos.md): ração 40% PB US$ 1,20/kg e PL US$ 2,04 o milheiro (Mendes Filho et al. 2026, Paraíba, ago/2024, câmbio 5,6145); farelo R$ 1,40 (MF Rural); cal hidratada R$ 1,20 (Telhanorte); HTH R$ 118 (Magalu); bicarbonato R$ 5,50 (sacos de 25 kg, JRG e AB Araújo); açúcar R$ 3,36 (SEI-BA, Salvador set/2026); NH4Cl P.A. R$ 42 (Loja do Laboratório; produto controlado pela PF); nitrificante R$ 425/kg, 1 g/m³ (Nutribacter, MyFishWorld); sonda de OD R$ 1.234 (Magalu); ácido fosfórico 85% R$ 70,90/L (Casa dos Químicos); Azomite R$ 30,40, KCl R$ 6,40, MgSO4 R$ 1,68, gesso R$ 1,00, cal virgem R$ 1,15 (MF Rural); tiossulfato R$ 31,87 (Didática SP); vitamina C R$ 50,78 (Brewhouse). Preço do Wagner (27/11): Bactrat P, Nutrat e Oxitrat, R$ 300 cada. Água: Embasa, R$ 13,94/m³. SEM FONTE (estimativa): catalisador, cloreto de cálcio, mantas, TCBS, PCR.
     hth: 118, tiossulfato: 31.87, bicarbonato: 5.5, cal_hidratada: 1.2, cal_virgem: 1.15, gesso: 1.0, acido_fosforico: 70.9, vitamina_c: 50.78,
     acucar: 3.36, farelo: 1.4, bactrat: 300, nutrat: 300, catalisador: 500, cacl2: 15, azomite: 30.4, oxitrat: 300, kcl: 6.4, mgso4: 1.68, nh4cl: 42,
-    racao: 6.74, pl: 0.0115, nitrificante: 8.5, floco_vizinho: 0, mantas: 350, agua_doce: 0.014, kit: 0, pcr: 250, tcbs: 30, sonda_od: 1234, decantador: 600
+    racao: 6.74, sal: 1.2 /* sal marinho R$/kg: estimativa sem fonte, mesma do app */, pl: 0.0115, nitrificante: 8.5, floco_vizinho: 0, mantas: 350, agua_doce: 0.014, kit: 0, pcr: 250, tcbs: 30, sonda_od: 1234, decantador: 600
   };
   // unidade de cada item: g, mL, L, un
   const ITENS = {
@@ -301,9 +301,9 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
     const st = {
       v: 1, seed: (opts.seed || 12345) | 0, modo: opts.modo || "real", inicio: start, t: 0,
       cfg: {
-        densidade: opts.densidade || 500, nutratForca: opts.nutratForca != null ? opts.nutratForca : 0.2, lua: 1,
+        densidade: opts.densidade || 350 /* revisão científica 29/11 (sim do Wagner): 1º ciclo a 350/m² ≈ 400/m³, perto da maior sobrevivência (Xu 2025: 93,5% a 400/m³) */, nutratForca: opts.nutratForca != null ? opts.nutratForca : 0.2, lua: 1,
         precos: Object.assign({}, PRECOS), imprevistos: {}, salLab: 28, fartura: opts.fartura !== false,
-        partida: Object.assign({ nh4cl: true, nitrif: true, catalisador: false }, opts.partida || {}) /* escolha do Wagner 27/11: partida com ou sem cloreto de amônio e com ou sem nitrificante comercial; 28/11: com ou sem catalisador de flocos */
+        partida: Object.assign({ nh4cl: true, nitrif: true, catalisador: false, decantador: true }, opts.partida || {}, opts.solidos === "troca" ? { decantador: false } : {}) /* 29/11 (Wagner: "ter as 2 opções"): decantador false = criação sem decantador, com troca diária pequena de água (Xu 2025) */ /* escolha do Wagner 27/11: partida com ou sem cloreto de amônio e com ou sem nitrificante comercial; 28/11: com ou sem catalisador de flocos */
       },
       dinheiro: 6000, gasto: 0,
       clima: { tipo: "sol", nuvem: 0.2, chuva: false, tAr: 26, tEst: 27, rad: 0, dia: -1, chuvaForte: false },
@@ -510,7 +510,10 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
   }
 
   function phF(st) { const p = pHcalc(st.agua.alk, st.agua.CO2); return clamp(1 - Math.abs(p - 7.9) * 0.5, 0.15, 1) * (p < 7.0 ? 0.5 : 1) * clamp((st.agua.alk - 12) / 40, 0, 1); }
-  function tss(a) { return a.H + 1.8 * a.OMc + 1.3 * a.alg + a.zoo * 1.2 + a.ciano * 1.3 + a.azoAgua + 3; }
+  function semDec(st) { return !!(st.cfg && st.cfg.partida && st.cfg.partida.decantador === false); }
+/* alvo de sólidos sem decantador: Xu et al. 2025 (Fishes 10:326, texto completo) segurou 200, 300, 400 e 500 mg/L a 200, 400, 600 e 800/m³; reta entre os pontos (regra do app); cone = sólidos/25 (conversão do simulador) */
+function alvoSolidos(st) { const d3 = (st.cfg.densidade || 350) / TANK.depth, sst = Math.min(500, Math.max(200, 100 + 0.5 * d3)); return { d3, sst, cone: sst / 25 }; }
+function tss(a) { return a.H + 1.8 * a.OMc + 1.3 * a.alg + a.zoo * 1.2 + a.ciano * 1.3 + a.azoAgua + 3; }
 
   /* ---------- camarão ---------- */
   function cargaToxica(st, k, C, lc50, b, dtH, sens) {
@@ -741,7 +744,7 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
     const tem = st.estoque[item] || 0; if (tem < qtd) return false; st.estoque[item] = tem - qtd; return true; }
   function cobra(st, valor, cat) { st.dinheiro -= valor; st.gasto += valor; if (cat) { st.gastoCat = st.gastoCat || {}; st.gastoCat[cat] = (st.gastoCat[cat] || 0) + valor; } }
 
-  const CBALDE = 600 * 0.3767 + 250 * 0.4211, NBALDE = 600 * 0.02172; // g de C e de N por balde de 20 L (puim Leite 2020; sacarose 42,11% C)
+  const cBalde = acu => 600 * 0.3767 + acu * 0.4211, ACU_MAT = 60 /* açúcar por balde na maturação: proporção da tese do Pimentel (açúcar = 10% do farelo); carbono alto na partida atrasa o nitrito (Xu 2022; revisão científica 29/11, sim do Wagner) */, CBALDE = cBalde(250), NBALDE = 600 * 0.02172; // g de C e de N por balde de 20 L (puim Leite 2020; sacarose 42,11% C)
   let GANCHO = null; // modo automático do jogo: avisa cada ação e medida para a narração (nos testes fica desligado)
   function acao(st, tipo, p) {
     p = p || {}; const a = st.agua, cm = st.camarao; let msg = "", min = 0, ok = true;
@@ -801,16 +804,16 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
       case "prebiotico": { const b = st.balde; /* rotina do Wagner (decisão de 26/11, volta ao protocolo antigo): balde de 20 L vedado, 24 h no sol (caderno Só Bioflocos); 4 baldes na partida da bombona, depois 1 por dia (2 na emergência do Vibrio) */
         if (b.on) { ok = false; msg = "O balde já está com prebiótico fermentando."; break; }
         if (a.Cl > 0.05) { ok = false; msg = "O cloro do tanque ainda não zerou: a água mataria os bacilos."; break; }
-        const vaz = st.bombona.fase === "vazia", nb = vaz ? 4 : (p.x === 2 ? 2 : 1);
-        if (!gasta(st, "farelo", 600 * nb) || !gasta(st, "acucar", 250 * nb) || !gasta(st, "bicarbonato", 100 * nb)) { ok = false; msg = "Falta farelo, açúcar ou bicarbonato."; break; }
-        Object.assign(b, { on: true, t0: st.t, avisou: false, n: nb });
-        msg = `${nb > 1 ? nb + " baldes" : "1 balde"} de prebiótico de 20 L vedado${nb > 1 ? "s" : ""}, no sol: cada um com 600 g de puim + 250 g de açúcar + 100 g de bicarbonato + água do tanque sem cloro${vaz ? " (partida da bombona de 80 L)" : ""}. Fica 24 h sem ar (fase anaeróbica).`; min = TEMPO.bombona; logA(st, msg); break; }
+        const vaz = st.bombona.fase === "vazia", nb = vaz ? 4 : (p.x === 2 ? 2 : 1), acu = cm.n > 0 ? 250 : ACU_MAT;
+        if (!gasta(st, "farelo", 600 * nb) || !gasta(st, "acucar", acu * nb) || !gasta(st, "bicarbonato", 100 * nb)) { ok = false; msg = "Falta farelo, açúcar ou bicarbonato."; break; }
+        Object.assign(b, { on: true, t0: st.t, avisou: false, n: nb, acu });
+        msg = `${nb > 1 ? nb + " baldes" : "1 balde"} de prebiótico de 20 L vedado${nb > 1 ? "s" : ""}, no sol: cada um com 600 g de puim + ${acu} g de açúcar${acu < 250 ? " (maturação: proporção da tese)" : ""} + 100 g de bicarbonato + água do tanque sem cloro${vaz ? " (partida da bombona de 80 L)" : ""}. Fica 24 h sem ar (fase anaeróbica).`; min = TEMPO.bombona; logA(st, msg); break; }
       case "simbio_iniciar": { const b = st.bombona, bd = st.balde; if (!bd.on || (st.t - bd.t0) < 24 * 60) { ok = false; msg = !bd.on ? "Faça o prebiótico no balde primeiro." : "O prebiótico ainda não fermentou (24 h)."; break; }
         const nb = bd.n || 1; if (!gasta(st, "bactrat", 30 * nb)) { ok = false; msg = "Falta Bactrat P (30 g a cada balde, rotina do Wagner)."; break; }
-        if (b.fase === "simbio" && !b.morta) { const cab = Math.min(80, b.litros + 20 * nb) - b.litros, fr = cab / (20 * nb); b.litros += cab; b.Cg = (b.Cg || 0) + CBALDE * nb * fr; b.Ng = (b.Ng || 0) + NBALDE * nb * fr; /* só entra o carbono do que coube */ b.tf = st.t; bd.on = false;
+        if (b.fase === "simbio" && !b.morta) { const cab = Math.min(80, b.litros + 20 * nb) - b.litros, fr = cab / (20 * nb); b.litros += cab; b.Cg = (b.Cg || 0) + cBalde(bd.acu ?? 250) * nb * fr; b.Ng = (b.Ng || 0) + NBALDE * nb * fr; /* só entra o carbono do que coube */ b.tf = st.t; bd.on = false;
           msg = `${nb} balde${nb > 1 ? "s" : ""} de prebiótico + ${30 * nb} g de Bactrat P na bombona (${Math.round(b.litros)} L). Depois de 24 h de ar, tire os 20 L do dia.`; min = TEMPO.bombona; logA(st, msg); break; }
         if (b.fase !== "vazia") { st.estoque.bactrat += 30 * nb; ok = false; msg = "A bombona ainda tem simbiótico azedado. Descarte antes."; break; }
-        Object.assign(b, { fase: "simbio", t0: st.t, tf: st.t, pH: 7.2, litros: Math.min(80, 20 * nb), lit0: 80, x: 1, Cg: CBALDE * nb, Ng: NBALDE * nb, qual: 0, bicarb: false, cat: false, avisou2: false, morta: false, ultimo: null }); bd.on = false;
+        Object.assign(b, { fase: "simbio", t0: st.t, tf: st.t, pH: 7.2, litros: Math.min(80, 20 * nb), lit0: 80, x: 1, Cg: cBalde(bd.acu ?? 250) * nb, Ng: NBALDE * nb, qual: 0, bicarb: false, cat: false, avisou2: false, morta: false, ultimo: null }); bd.on = false;
         msg = `Bombona de ${Math.min(80, 20 * nb)} L com ${nb} balde${nb > 1 ? "s" : ""} de prebiótico + ${30 * nb} g de Bactrat P, ar forte por 24 h.`; min = TEMPO.bombona; logA(st, msg); break; }
       case "bombona_bicarb": { const b = st.bombona; if (b.fase !== "simbio") { ok = false; msg = "Sem simbiótico na bombona."; break; } if (!gasta(st, "bicarbonato", 80)) { ok = false; msg = "Falta bicarbonato."; break; } /* 80 g: regra do app (o caderno só dá a faixa 7,0–7,5) */
         b.bicarb = true; b.pH = Math.min(7.5, b.pH + 1.2); msg = b.morta ? "80 g de bicarbonato na bombona, mas as bactérias já morreram (pH passou abaixo de 5)." : "80 g de bicarbonato na bombona: o pH sobe de novo."; min = 5; logA(st, msg); break; }
@@ -837,7 +840,7 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
       case "agua_doce": { if (!precisaAgua()) break; const L = p.L || 200; adicionaAgua(st, L, 0, { Cl: p.comCloro ? 1.5 : 0 }); cobra(st, L * st.cfg.precos.agua_doce, "Água");
         msg = `${L} L de água doce${p.comCloro ? " da torneira (com cloro!)" : " sem cloro"}.`; min = 20; logA(st, msg); break; }
       case "troca": { if (!precisaAgua()) break; const L = p.L || 2000; const Vt = a.V; a.V -= L; adicionaAgua(st, L, p.sal || a.S, {});
-        msg = `Troca de ${L} L com água preparada (${p.sal || a.S.toFixed(0)} ppt). Dilui tudo, inclusive as bactérias boas.`; min = TEMPO.troca; logA(st, msg); cobra(st, L * 0.002, "Água"); break; }
+        msg = `Troca de ${L} L com água preparada (${p.sal || a.S.toFixed(0)} ppt). Dilui tudo, inclusive as bactérias boas.`; min = TEMPO.troca; logA(st, msg); cobra(st, L * st.cfg.precos.agua_doce, "Água"); cobra(st, L * (p.sal || a.S) / 1000 * (st.cfg.precos.sal || 1.2), "Sal"); /* 29/11: a troca gasta água e sal (antes R$ 0,002/L sem o sal) */ break; }
       case "inocular_vizinho": { if (!precisaAgua()) break; a.AOB += 0.01; a.NOB += 0.008; a.H += 4; a.zoo += 0.6; a.Bac += 0.05;
         if (rng(st) < 0.2) { const k = ["wssv", "imnv", "nhp", "ehp"][Math.floor(rng(st) * 4)]; a.patog[k] = true; } if (rng(st) < 0.3) a.vib += 0.6;
         msg = "200 L de floco maduro do vizinho no tanque. Rápido, mas pode trazer doença."; min = 60; logA(st, msg); break; }
@@ -1074,9 +1077,9 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
       if (bj == null) m.push("Bandeja de ontem não conferida: repeti o total de ontem.");
       else if (bj === 2) { f = 0.85; m.push("Sobrou muita ração ontem: baixar 15%."); }
       else if (bj === 1) m.push("Sobrou pouco ontem: manter.");
-      else { f = 1.07; m.push("Bandeja limpa ontem: subir 7% se a água estiver boa."); }
+      else { f = 1.07; m.push("Bandeja limpa ontem: subir 7% se a água estiver boa, até 90% da tabela."); }
       base = clamp(u.dado / (cm.travaOntem || 1) * f, tabela * 0.7, tabela * 1.3);
-      if (bj === 0 && base < tabela) { base = tabela; m.push("Bandeja limpa e ração abaixo da tabela: voltei para a tabela do manual."); } // camarão pequeno cresce mais de 7% ao dia: sem isso a ração fica presa em 70% da tabela
+      if (bj === 0) { const lim = Math.max(tabela * 0.9, Math.min(u.dado, tabela * 1.3)); if (base > lim) base = lim; const _od = leit(st, "od", 30), _tn = leit(st, "tan", 50), _n2 = leit(st, "no2", 50), _boa = (!_od || _od.v >= 5) && (!_tn || _tn.v < 1) && (!_n2 || _n2.v < 1) && !janelaMuda(agoraMs(st)); /* piso só com a água boa, como o bloqueio do app */ if (base < tabela * 0.85 && _boa) { base = tabela * 0.85; m.push("Bandeja limpa e ração abaixo de 85% da tabela: subi para 85%."); } } /* revisão científica 29/11 (sim do Wagner): 70, 85 e 100% da tabela deram a mesma sobrevivência (Ferrando-Juan 2026, tanques de 90 L); 10% abaixo da tabela mínima também (Padilla 2024, berçário); com bandeja limpa sobe 7% ao dia até 90% da tabela, sem forçar a volta a 100%; regra do app nos números 85 e 90 */ // camarão pequeno cresce mais de 7% ao dia: sem isso a ração fica presa em 70% da tabela
     } else m.push("Sem trato ontem: usei a tabela.");
     let trava = 1; const add = (f, t) => { trava = Math.min(trava, f); m.push(t); };
     const od = leit(st, "od", 26), tan = leit(st, "tan", 74), no2 = leit(st, "no2", 74), cone = leit(st, "cone", 50), tp = leit(st, "temp", 26);
@@ -1101,27 +1104,29 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
     const nb = Math.round(V);
     out.push({ k: "nutrat", nome: "Nutrat", qtd: mot.length ? nb * 2 : nb, un: "mL", dobra: mot.length > 0, txt: mot.length ? `Em dobro (${nb} mL de manhã + ${nb} mL à tarde) porque: ${mot.join(", ")}.` : "1 mL por m³, diluído em 2 L, sobre os difusores.", base: "campo" });
     const form = dias == null || dias < 30;
-    out.push({ k: "simbiotico", nome: "Simbiótico da bombona", qtd: 20, un: "L", txt: "Rotina do Wagner: 20 L por dia (1 L por m³), tirados da bombona de 80 L. Depois entra 1 balde de prebiótico de 20 L (600 g de puim + 250 g de açúcar + 100 g de bicarbonato, 24 h vedado) com 30 g de Bactrat P. 40 L só na emergência do Vibrio.", base: "campo" });
+    out.push({ k: "simbiotico", nome: "Simbiótico da bombona", qtd: 20, un: "L", txt: "Rotina do Wagner: 20 L por dia (1 L por m³), tirados da bombona de 80 L. Depois entra 1 balde de prebiótico de 20 L (600 g de puim + 250 g de açúcar + 100 g de bicarbonato, 24 h vedado; na maturação, antes de povoar, só 60 g de açúcar, a proporção da tese do Pimentel) com 30 g de Bactrat P. 40 L só na emergência do Vibrio.", base: "campo" });
     if (kg > 0) {
       out.push({ k: "bicarbonato", nome: "Bicarbonato de rotina", qtd: Math.round(250 * kg), un: "g", txt: `0,25 kg por kg de ração × ${kg.toFixed(2)} kg.`, base: "estudo" });
       out.push({ k: "farelo", nome: "Farelo de arroz fermentado (carbono)", qtd: Math.round(500 * kg), un: "g", txt: `0,5 kg por kg de ração × ${kg.toFixed(2)} kg, Carbono principal, como no app. Leva a relação C:N para perto de 10.`, base: "campo" });
       { const cn = cnDoDia(kg, 20); out.push({ k: "cn", nome: "Relação C:N do dia (ração + puim + 20 L de simbiótico)", qtd: "≈ " + cn.cn.toFixed(1).replace(".", ",") + " : 1", un: "", txt: `Carbono: ração ${cn.cR.toFixed(2)} kg + puim ${cn.cF.toFixed(2)} kg + simbiótico ${cn.cS.toFixed(3)} kg = ${cn.C.toFixed(2)} kg. Nitrogênio: ração ${cn.nR.toFixed(3)} kg + puim ${cn.nF.toFixed(3)} kg + simbiótico ${cn.nS.toFixed(4)} kg = ${cn.N.toFixed(3)} kg. ` + (cn.faltaC > 0.001 ? `Para chegar a 10 : 1 faltam ${cn.faltaC.toFixed(2)} kg de carbono = ${cn.fareloKg.toFixed(2)} kg a mais de puim.` : "Já passa de 10 : 1, não precisa de puim extra.") + " Referência 10 : 1 (Xu et al. 2022). Ração 45% de C e 40% de proteína; puim 37,67% C e 2,17% N (Leite 2020); açúcar 42,11% C; simbiótico conta o balde inteiro, sem descontar o que a fermentação gasta (regra do app).", base: "estudo" }); }
       out.push({ k: "azomite_racao", nome: "Azomite na ração", qtd: +(AZO_GKG * kg).toFixed(1), un: "g", txt: `${AZO_GKG} g por kg de ração, misturado seco (manual: 2 a 4 g/kg, Tan 2014; o canal Só Bioflocos usa 5 a 6 g/kg em tilápia).`, base: "estudo" });
     }
-    if (cm.povoado == null) { const pt = st.cfg.partida || { nh4cl: true, nitrif: true }; out.push({ k: "cn_mat", nome: "Relação C:N na maturação", qtd: pt.nh4cl ? "≈ 18 : 1" : "≈ 19 : 1", un: "", txt: (pt.nh4cl ? "Com 20 L de simbiótico + 20 g de cloreto de amônio por dia" : "Com 20 L de simbiótico + 100 g de ração por dia (manual 5.2) no lugar do cloreto de amônio") + ", a C:N da maturação fica perto de " + (pt.nh4cl ? "18" : "19") + " : 1. Carbono alto na partida deu nitrito mais tardio em estudos (Pimentel 2024: nitrito só a partir do dia 40; Ferreira 2020/2021); então o nitrito pode demorar a cair. " + (pt.nitrif ? "Com o nitrificante comercial a nitrificação arranca antes (no jogo; o produto não tem estudo isolado no nosso caso)." : "Sem nitrificante o nitrito sobe mais e por mais tempo (tese do Pimentel, Cap. III–IV, sem maturação, sem cloreto de amônio e sem inóculo: nitrito máximo de 37 a 52 mg/L e 67 a 89% de sobrevivência, com trocas de 30% da água).") + " Só povoe com amônia e nitrito estáveis. A C:N é conta do app; o atraso do nitrito é dos estudos.", base: "campo" }); }
+    if (cm.povoado == null) { const pt = st.cfg.partida || { nh4cl: true, nitrif: true }; out.push({ k: "cn_mat", nome: "Relação C:N na maturação", qtd: pt.nh4cl ? "≈ 14 : 1" : "≈ 15 : 1", un: "", txt: (pt.nh4cl ? "Com 20 L de simbiótico + 20 g de cloreto de amônio por dia" : "Com 20 L de simbiótico + 100 g de ração por dia (manual 5.2) no lugar do cloreto de amônio") + " e o balde da maturação com 60 g de açúcar (antes 250), a C:N da maturação fica perto de " + (pt.nh4cl ? "14" : "15") + " : 1 (antes 18 a 19). Carbono alto na partida deu nitrito mais tardio em estudos (Pimentel 2024: nitrito só a partir do dia 40; Ferreira 2020/2021). " + (pt.nitrif ? "Com o nitrificante comercial a nitrificação arranca antes (no jogo; o produto não tem estudo isolado no nosso caso)." : "Sem nitrificante o nitrito sobe mais e por mais tempo (tese do Pimentel, Cap. III–IV, sem maturação, sem cloreto de amônio e sem inóculo: nitrito máximo de 37 a 52 mg/L e 67 a 89% de sobrevivência, com trocas de 30% da água).") + " Só povoe com amônia e nitrito estáveis. A C:N é conta do app; o atraso do nitrito é dos estudos.", base: "campo" }); }
     if (alk && alk.v < 150) { const g = Math.min(1000, Math.round((160 - alk.v) * V / 0.595)); out.push({ k: "alc", nome: "Corrigir alcalinidade", qtd: g, un: "g", txt: `Alcalinidade ${alk.v}: (160 − ${alk.v}) × ${V.toFixed(1)} m³ ÷ 0,6. No máximo 1 kg de bicarbonato por dia${jm ? "" : "; ou cal hidratada em doses de até 200 g"}.`, base: "estudo" }); }
     if (tan && tan.v > 1) out.push({ k: "acucar", nome: "Açúcar contra amônia", qtd: Math.round(tan.v * V * 20), un: "g", txt: `${tan.v} mg/L × ${V.toFixed(1)} m³ × 20 g. Dissolvido, ao longo do dia.`, base: "estudo" });
     const tp = leit(st, "temp", 26), sl = sal ? sal.v : a.S, nh3 = (tan && ph) ? tan.v * nh3Frac(tp ? tp.v : a.T, sl, ph.v) : null; /* Wagner 28/11 escolheu a recomendada: ácido só acima de 8,5 com amônia tóxica acima de 0,1 (limiares §16, último recurso; no jogo, 8,0 deu 75 doses por ciclo, OD mínimo menor e 1 ponto a menos de sobrevivência) */
     if (ph && ph.v > PH_MAX && nh3 != null && nh3 > NH3_ACID && !jm && !(alk && alk.v < 140)) { /* limiares §16: só com pH acima de 8,5 e amônia tóxica acima de 0,1, fora da janela de muda (Wagner 28/11: a recomendada) */
       out.push({ k: "acido_fosforico", nome: "Ácido fosfórico", qtd: Math.round(0.5 * V), un: "mL", txt: `pH ${ph.v} acima de ${String(PH_MAX).replace(".", ",")}` + (nh3 != null ? ` (amônia tóxica ${nh3.toFixed(2).replace(".", ",")} mg/L)` : "") + `: 0,5 mL por m³, diluído em 10 L, longe dos camarões. Meça o pH 1 h depois; alvo 7,5–8,0. Repita em doses pequenas, no máximo 3 por dia. Sombrite fechado antes do ácido.`, base: "campo" }); }
-    if (cone) { if (cone.v > 15 && !st.estufa.decantador) out.push({ k: "decantador", nome: "Decantador", qtd: "LIGAR", un: "", txt: `Cone ${cone.v} mL/L acima de 15. Desligue quando voltar a 10.`, base: "estudo" });
-      else if (cone.v <= 10 && st.estufa.decantador) out.push({ k: "decantador", nome: "Decantador", qtd: "DESLIGAR", un: "", txt: `Cone ${cone.v} mL/L: já voltou a 10 ou menos.`, base: "estudo" }); }
+    if (semDec(st) && st.estufa.decantador) out.push({ k: "decantador", nome: "Decantador", qtd: "DESLIGAR", un: "", txt: "Criação sem decantador: desligue o decantador; o floco agora é controlado com troca pequena de água.", base: "campo" });
+    if (cone && semDec(st)) { if (cm.povoado != null && cm.n > 0) { const al = alvoSolidos(st); if (cone.v > al.cone) { const fr = Math.min(0.079, 1 - al.cone / cone.v), L = Math.max(100, Math.round(a.V * fr / 100) * 100); out.push({ k: "troca_sol", nome: "Troca de água (sem decantador)", qtd: L, un: "L", txt: `Cone ${cone.v} mL/L acima do alvo de ${al.cone.toFixed(0)} (sólidos ~${al.sst.toFixed(0)} mg/L para ${al.d3.toFixed(0)} camarões/m³). Troque ${L} L (${(L / a.V * 100).toFixed(1)}% do tanque; teto de 7,9% num dia, regra do app) com água sem cloro na mesma salinidade: cerca de ${(L * a.S / 1000).toFixed(0)} kg de sal. Tire do fundo. Xu et al. 2025: sem decantador, troca média de 0,6, 2,7, 4,8 e 7,9% ao dia a 200, 400, 600 e 800/m³ para segurar os sólidos em 200 a 500 mg/L; o alvo entre os pontos do estudo é regra do app.`, base: "estudo" }); } } }
+    else if (cone) { if (cone.v > 20 && !st.estufa.decantador) out.push({ k: "decantador", nome: "Decantador", qtd: "LIGAR", un: "", txt: `Cone ${cone.v} mL/L acima de 20. Desligue quando voltar a 15. Sólidos de 400 a 600 mg/L deram a maior sobrevivência e tirar demais levou o nitrificante junto (Schveitzer 2013); decantar sem parar subiu amônia e nitrito (Pinheiro 2025). Os números 20 e 15 são regra do app.`, base: "estudo" });
+      else if (cone.v <= 15 && st.estufa.decantador) out.push({ k: "decantador", nome: "Decantador", qtd: "DESLIGAR", un: "", txt: `Cone ${cone.v} mL/L: já voltou a 15 ou menos.`, base: "estudo" }); }
     { const faltaT = Math.round((TANK.vol - a.V) / 50) * 50, max2 = Math.floor(a.V * 2 / Math.max(a.S - 2, 1) / 50) * 50, falta = Math.min(faltaT, max2); // no máximo 2 ppt por vez (app: "no máximo 1–2 ppt por hora")
       if (faltaT >= 300) out.push({ k: "agua_doce", nome: "Repor água doce", qtd: falta, un: "L", txt: `O nível baixou ${(faltaT / TANK.area / 10).toFixed(1)} cm pela evaporação e o sal concentrou. Complete com água doce sem cloro` + (falta < faltaT ? `, aos poucos: ${falta} L agora (baixa até 2 ppt) e o resto nos próximos dias.` : "."), base: "campo" }); }
     return out;
   }
   function appAlertas(st) {
-    const F = { od: [5, null, 3, null, "Oxigênio"], temp: [26, 30, 22, 33, "Temperatura"], ph: [7.5, 8.0, 7, 8.5, "pH"], sal: [20, 25, 10, 35, "Salinidade"], alk: [150, 200, 100, null, "Alcalinidade"], tan: [null, 1, null, 3, "Amônia"], no2: [null, 1, null, 5, "Nitrito"], no3: [null, 150, null, 250, "Nitrato"], cone: [null, 15, null, 25, "Cone"] };
+    const F = { od: [5, null, 3, null, "Oxigênio"], temp: [26, 30, 22, 33, "Temperatura"], ph: [7.5, 8.0, 7, 8.5, "pH"], sal: [20, 25, 10, 35, "Salinidade"], alk: [150, 200, 100, null, "Alcalinidade"], tan: [null, 1, null, 3, "Amônia"], no2: [null, 1, null, 5, "Nitrito"], no3: [null, 150, null, 250, "Nitrato"], cone: [null, 20, null, 25, "Cone"] };
     const out = [];
     for (const k in F) { const r = leit(st, k, 80); if (!r) continue; const [mn, mx, cmn, cmx, n] = F[k]; const v = r.v;
       const crit = (cmn != null && v < cmn) || (cmx != null && v > cmx), aten = (mn != null && v < mn) || (mx != null && v > mx);
@@ -1140,9 +1145,11 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
     const C = cR + cF + cS, N = nR + nF + nS, faltaC = Math.max(0, 10 * N - C); return { cn: N > 0 ? C / N : 0, C, N, cR, cF, cS, nR, nF, nS, fa, faltaC, fareloKg: faltaC / (0.3767 - 10 * 0.02172) }; }
   function simbHoje() { return true; } /* rotina do Wagner (26/11): 20 L de simbiótico todo dia */
   function piloto(st, pf) {
+    if (pf && pf.solidos && st.cfg && st.cfg.partida) st.cfg.partida.decantador = pf.solidos !== "troca"; /* o app passa solidos: "decantador" ou "troca" */
     const pt = Object.assign({ nh4cl: true, nitrif: true, catalisador: false }, st.cfg && st.cfg.partida);
-    pf = Object.assign({ telas: true, cloro: 10, esperaCloro: true, inoculo: pt.nitrif ? "nitrificante" : "nada", nh4cl: pt.nh4cl, carbono: true, bicarb: true, simbio: true, nutrat: true, sombrite: true, rodo: true, decantador: true,
-      aguaDoce: true, lua: true, racao: 1, aclimatar: true, dens: 500, sal: 22, alvo: 12, minerais: true, acucar: true, prep: true, tratos: true, medir: true, despescar: true, maxDias: 125, maturar: 16 }, pf || {});
+    pf = Object.assign({ telas: true, cloro: 10, esperaCloro: true, inoculo: pt.nitrif ? "nitrificante" : "nada", nh4cl: pt.nh4cl, carbono: true, bicarb: true, simbio: true, nutrat: true, sombrite: true, rodo: true, decantador: !semDec(st),
+      aguaDoce: true, lua: true, racao: 1, aclimatar: true, dens: st.cfg.densidade || 350, sal: 22, alvo: 12, minerais: true, acucar: true, prep: true, tratos: true, medir: true, despescar: true, maxDias: 125, maturar: 16 }, pf || {});
+    if (semDec(st)) pf.decantador = false; /* criação sem decantador: o modo automático do jogo passa decantador: true */
     const P = st.pil || (st.pil = { fase: 0, d: {} }), a = st.agua, cm = st.camarao;
     const h = Math.floor(horaLocal(st) + 0.01), dia = diaIdx(st), V = Vm3(st);
     const lx = () => (P.fase === 2 ? SIMB_MAT_L / 20 : 1) * (pf.loteX || 1); /* maturação: SIMB_MAT_L ÷ 20 baldes por dia (Wagner 28/11 escolheu 20 L) */
@@ -1217,9 +1224,10 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
       if (pf.carbono && D("farelo")) A("farelo", { g: D("farelo").qtd });
       if (pf.acucar && D("acucar")) A("acucar", { g: D("acucar").qtd });
       if (D("acido_fosforico") && pf.bicarb && P.calDia !== dia) { if (pf.sombrite && !st.estufa.sombrite) A("sombrite", { fechar: true }); A("acido_fosforico", { mL: D("acido_fosforico").qtd }); P.acT = st.t; P.acDia = dia; P.acN = 1; } /* limiares §16: sombrite fechado antes do ácido */
-      if (pf.decantador && D("decantador")) A("decantador");
+      if ((pf.decantador || semDec(st)) && D("decantador")) A("decantador"); /* sem decantador: o piloto desliga se a ajuda de um desafio ligou */
+      if (semDec(st) && pf.troca !== false && D("troca_sol")) { A("troca", { L: D("troca_sol").qtd }); P.trocaDia = dia; } /* sem decantador: troca diária pequena (Xu 2025) */
       if (pf.aguaDoce && D("agua_doce")) A("agua_doce", { L: D("agua_doce").qtd });
-      { const n3 = leit(st, "no3", 30); if (n3 && dc % 7 === 0 && n3.v > 150 && !jm) A("troca", { L: Math.round(a.V * Math.min(0.25, 1 - 120 / n3.v) / 100) * 100 }); } /* nitrato acima do limite do manual (150; Furtado 2015: até 177 aceitável): troca com água preparada na mesma salinidade até voltar a ~120, no máximo 25% por vez (regra do app; a tese do Pimentel troca 10% com amônia acima de 1) */
+      { const n3 = leit(st, "no3", 30); if (n3 && dc % 7 === 0 && n3.v > 150 && !jm && P.trocaDia !== dia) A("troca", { L: Math.round(a.V * Math.min(0.25, 1 - 120 / n3.v) / 100) * 100 }); } /* nitrato acima do limite do manual (150; Furtado 2015: até 177 aceitável): troca com água preparada na mesma salinidade até voltar a ~120, no máximo 25% por vez (regra do app; a tese do Pimentel troca 10% com amônia acima de 1) */
       if (pf.rodo && dc % 7 === 3 && !jm) A("rodo");
       if (pf.minerais && dc > 0 && dc % 7 === 0) minerais();
       if (pf.medir && dc % 7 === 0 && dc > 0 && !jm) A("biometria"); else if (pf.medir && dc % 7 === 1 && dc > 1 && janelaMuda(agoraMs(st) - 864e5) && !jm) A("biometria");
@@ -1245,9 +1253,9 @@ svg.graf{width:100%;height:auto;display:block}svg.graf text{fill:#8aa3ad;font:60
     if (inicio) { if (id === "cloro") acao(s, "tiossulfato", { g: 60 }); /* primeiro passo da ajuda, antes das medições (29/11) */ ["od", "temp", "ph", "tan", "no2", "alk", "cone"].forEach(k => medir(s, k)); s.obsEspuma = espuma(s);
     const tan = leit(s, "tan").v, od = leit(s, "od").v, alk = leit(s, "alk").v, cone = leit(s, "cone").v, ph = leit(s, "ph").v, T = leit(s, "temp").v;
     if (tan > 1) { acao(s, "acucar", { g: Math.round(tan * V * 20) }); acao(s, "nutrat", { mL: 40 }); if (s.bombona.fase === "simbio") acao(s, "simbiotico"); }
-    if (od < 5 || d.id === "noite") { acao(s, "aeracao", { nivel: "max" }); acao(s, "nutrat", { mL: 40 }); if ((cone > 15 || d.id === "noite") && !s.estufa.decantador) acao(s, "decantador"); } /* ajuda da madrugada: "Ligue o decantador" (28/11: antes só com cone acima de 15) */
+    if (od < 5 || d.id === "noite") { acao(s, "aeracao", { nivel: "max" }); acao(s, "nutrat", { mL: 40 }); if ((cone > 20 || d.id === "noite") && !s.estufa.decantador) acao(s, "decantador"); } /* ajuda da madrugada: "Ligue o decantador" (28/11: antes só com cone acima de 15) */
     if (alk < 140) acao(s, "bicarbonato", { g: Math.min(3000, Math.round((165 - alk) * V / 0.595)) });
-    if (cone > 15) { if (!s.estufa.decantador) acao(s, "decantador"); acao(s, "nutrat", { mL: 40 }); acao(s, "aeracao", { nivel: "max" }); }
+    if (cone > 20) { if (!s.estufa.decantador) acao(s, "decantador"); acao(s, "nutrat", { mL: 40 }); acao(s, "aeracao", { nivel: "max" }); }
     if (T > 30 || ph > 8.4) acao(s, "sombrite", { fechar: true });
     if (d.id === "od3h") { acao(s, "aeracao", { nivel: "max" }); acao(s, "oxitrat", { g: 240 }); if (!s.estufa.decantador) acao(s, "decantador"); }
     if (d.id === "verde") { acao(s, "sombrite", { fechar: true }); const ac = appDoses(s).find(x => x.k === "acido_fosforico"); if (ac) acao(s, "acido_fosforico", { mL: ac.qtd }); if (tan > 1) acao(s, "troca", { L: Math.round(0.1 * s.agua.V) }); { const ac = appDoses(s).find(x => x.k === "acucar"); if (ac) acao(s, "acucar", { g: ac.qtd }); } /* açúcar contra amônia, como o celular manda */ /* tese Pimentel Cap. V: troca de 10% com amônia > 1 */ }
@@ -1300,7 +1308,7 @@ TX.itens = {
 TX.prat1 = ["nutrat", "bactrat", "catalisador", "farelo", "acucar", "cal_hidratada", "gesso", "bicarbonato", "acido_fosforico", "azomite", "oxitrat"];
 TX.prat2 = ["hth", "tiossulfato", "nh4cl", "kcl", "mgso4", "nitrificante", "vizinho"];
 TX.medidas = [["od", "Oxigênio (sonda)", 5], ["temp", "Temperatura", 2], ["ph", "pH", 5], ["sal", "Salinidade", 5], ["alk", "Alcalinidade", 15], ["tan", "Amônia", 15], ["no2", "Nitrito", 15], ["no3", "Nitrato", 15], ["cl", "Cloro", 10], ["cone", "Cone Imhoff", 30], ["ca", "Cálcio", 15], ["mg", "Magnésio", 15], ["k", "Potássio", 15]];
-TX.faixa = { od: "≥ 5", temp: "26–30", ph: "7,5–8,0", sal: "20–25", alk: "150–200", tan: "< 1", no2: "< 1", no3: "< 150", cone: "10–15", cl: "0" };
+TX.faixa = { od: "≥ 5", temp: "26–30", ph: "7,5–8,0", sal: "20–25", alk: "150–200", tan: "< 1", no2: "< 1", no3: "< 150", cone: "10–20", cl: "0" };
 
 // Guia do modo Aprender: missão, lição e quando está cumprida.
 const aposPov = (s, re) => s.camarao.povoado != null && s.log.some(l => l.t >= s.camarao.povoado && re.test(l.txt));
@@ -1310,20 +1318,20 @@ TX.missoes = [
   { t: "Pegue o cloro HTH na estante de preparo e aplique no tanque (cerca de 310 g dão 10 mg/L).", l: "A água crua traz bactérias, algas e às vezes vírus. O cloro por pelo menos 6 horas zera isso. O manual usa de 10 a 20 mg/L; abaixo de 5 não tem garantia (regra do app).", ok: s => s.agua.ClMax >= 5, d: "Pegue o HTH na estante de preparo e leve até o tanque. São 310 g para os 20 m³ (10 mg/L)." },
   { t: "Abra o ar no máximo no soprador e use o Relógio. Meça o cloro com a maleta até dar zero.", l: "O cloro some com ar forte e sol. No estudo de Rekha, 10 mg/L zerou em 6 h; dose maior demora mais; o caderno deixa o ar 5 dias. Povoar com cloro mata a larva: só o teste diz que zerou.", ok: (s, g) => g.leu("cl") === 0 && s.agua.ClMax > 1, d: "No Relógio, passe um dia por vez e meça o cloro. Com pressa, o tiossulfato tira o cloro na hora." },
   { t: "Meça a alcalinidade e corrija com bicarbonato até 150 a 180.", l: "A alcalinidade é a reserva que segura o pH. As bactérias do floco gastam alcalinidade todo dia; sem ela o pH despenca.", ok: (s, g) => g.leu("alk") >= 150, d: "A conta em gramas é (160 − medido) × 20 ÷ 0,6. No máximo 1 kg de bicarbonato por dia." },
-  { t: "Na bombona: faça os 4 baldes de prebiótico. Depois de 24 h passe para a bombona de 80 L com Bactrat P e ar.", l: "Rotina do Wagner: cada balde de 20 L leva 600 g de puim, 250 g de açúcar e 100 g de bicarbonato, vedado 24 h no sol. Na bombona, 30 g de Bactrat P por balde e ar forte. Depois saem 20 L por dia e entra 1 balde novo. Abaixo de pH 5 as bactérias morrem.", ok: s => s.bombona.fase === "simbio", d: "Os baldes ficam 24 h vedados. Depois leve o Bactrat P da estante Só Bioflocos até a bombona." },
+  { t: "Na bombona: faça os 4 baldes de prebiótico. Depois de 24 h passe para a bombona de 80 L com Bactrat P e ar.", l: "Rotina do Wagner: cada balde de 20 L leva 600 g de puim, 250 g de açúcar (60 g na maturação, antes de povoar) e 100 g de bicarbonato, vedado 24 h no sol. Na bombona, 30 g de Bactrat P por balde e ar forte. Depois saem 20 L por dia e entra 1 balde novo. Abaixo de pH 5 as bactérias morrem.", ok: s => s.bombona.fase === "simbio", d: "Os baldes ficam 24 h vedados. Depois leve o Bactrat P da estante Só Bioflocos até a bombona." },
   { t: "Maturação: todo dia 20 L de simbiótico da bombona e a fonte de amônia que você escolheu no início (20 g de cloreto de amônio ou 100 g de ração), com ou sem nitrificante. O nitrito pode demorar: o carbono do simbiótico é alto para a partida.", l: "O manual só povoa com amônia e nitrito abaixo de 1 e cone entre 2 e 5 (manual 5.2): meça antes de soltar a larva. O inóculo com estudo é floco de tanque maduro, 5% do volume (Wasielesky 2026: cerca de 95% de sobrevivência com e 48,75% sem); pode trazer doença se o tanque de origem estiver doente. Nitrificante comercial não tem estudo isolado no nosso caso. Sem inóculo o nitrito sobe mais e por mais tempo: no jogo, calibrado pela tese do Pimentel (Cap. III–IV, sem maturação, sem cloreto de amônio e sem inóculo: nitrito máximo de 37 a 52 mg/L e 67 a 89% de sobrevivência, com trocas de 30% da água).", ok: (s, g) => g.feito.simbiotico, d: "O simbiótico se pega na bombona e se despeja no tanque, sobre os difusores." },
   { t: "Pegue as pós-larvas na Chegada das pós-larvas, leve o saco ao tanque e aclimate antes de soltar.", l: "O saco vem com outra salinidade e outra temperatura. Larva solta de uma vez leva choque e parte morre em horas.", ok: s => s.camarao.n > 0, d: "Aclimate devagar: iguale a salinidade e a temperatura do saco com as do tanque antes de soltar." },
   { t: "Dê o primeiro trato (balde de ração no depósito) e confira a bandeja depois.", l: "Bandeja limpa: pode subir um pouco. Sobrou muito: baixe. Sobra apodrece, gasta oxigênio e vira amônia.", ok: (s, g) => g.feito.trato && g.feito.bandeja, d: "O Celular mostra os gramas de cada trato. A bandeja se confere umas 2 horas depois." },
   { t: "Rotina da manhã: olhe a água, meça oxigênio, temperatura e pH, aplique Nutrat e simbiótico.", l: "A espuma conta a história: fina tipo Sprite é equilíbrio; crespa e escura é matéria orgânica sobrando. O celular mostra quanto aplicar com base no que você mediu.", ok: (s, g) => g.feito.nutrat && g.feito.olhar && g.leu("od") != null, d: "Toque em Fazer agora para ver a lista da manhã na ordem. A seta leva a cada lugar." },
   { t: "Meça amônia e nitrito na maleta.", l: "A amônia vem da ração e das fezes. Primeiro cresce a nitrificante 1 (Nitrosomonas), que transforma amônia em nitrito; a nitrificante 2 (Nitrobacter e Nitrospira), que transforma nitrito em nitrato, vem depois. Por isso o nitrito tem o seu pico alguns dias mais tarde.", d: "No primeiro mês meça dia sim, dia não. Amônia de 1 ou mais pede açúcar. O nitrito demora mais para cair.", e: "banc", ok: s => leuPov(s, ["tan", "no2"]) },
-  { t: "Meça o cone Imhoff.", l: "O cone mostra quanto floco há na água. Pouco floco não segura a amônia. Floco demais gasta oxigênio e suja a brânquia.", d: "O cone leva 30 minutos para assentar. O bom é 10 a 15 mL/L. Acima de 15, ligue o decantador.", e: "banc", ok: s => leuPov(s, ["cone"]) },
+  { t: "Meça o cone Imhoff.", l: "O cone mostra quanto floco há na água. Pouco floco não segura a amônia. Floco demais gasta oxigênio e suja a brânquia.", d: "O cone leva 30 minutos para assentar. O bom é 10 a 20 mL/L. Acima de 20, ligue o decantador e desligue com 15 (sem decantador: troca pequena de água).", e: "banc", ok: s => leuPov(s, ["cone"]) },
   { t: "Faça a academia: ar no máximo por 1 hora no soprador, de manhã.", l: "O ar forte por uma hora levanta o que assentou e faz o camarão nadar contra a corrente. Fundo parado vira lodo.", d: "O melhor horário é das 8 às 9 h. Depois volte o ar ao normal. Na lua cheia e na nova, deixe no máximo (regra do app; o efeito da lua não tem estudo).", e: "ar", ok: s => aposPov(s, /ar no máximo/) },
   { t: "Dê o farelo de arroz (puim) do dia no tanque.", l: "O puim é carbono. Com carbono, as bactérias do floco usam a amônia para crescer em vez de ela sobrar na água.", d: "O puim fica na estante Só Bioflocos. O Celular, na aba Aplicar, mostra os gramas do dia.", e: "prat1", ok: s => aposPov(s, /farelo de arroz \(puim\)/) },
   { t: "Cuide do sombrite: feche com sol forte e água acima de 30 °C, abra em dia nublado.", l: "O sombrite corta metade da luz. Menos luz é menos calor e menos alga. Alga demais sobe o pH e o oxigênio de dia e derruba os dois à noite.", ok: (s, g) => g.feito.sombrite, d: "Meça a temperatura antes. A corda do sombrite fica ao lado do tanque." },
   { t: "Faça a biometria da semana com o puçá e passe as tarefas que já sabe para o ajudante (no Celular).", l: "A biometria corrige a conta da ração. Perto da lua cheia e da nova mais camarões podem trocar a casca (o app usa a lua para mapear os dias; regra do app): menos ração, mais ar e nada de mexer no pH.", ok: (s, g) => g.feito.biometria, d: "O puçá fica em Ferramentas. Não faça biometria em janela de muda." },
   { t: "Passe o rodo no fundo do tanque.", l: "O rodo desfaz as zonas mortas. Lodo parado sem oxigênio solta sulfeto, que tem cheiro de ovo podre e mata.", d: "O rodo fica em Ferramentas. Passe toda semana, com o ar no máximo, e nunca em janela de muda.", e: "ferr", ok: s => aposPov(s, /rodo/i) },
   { t: "Meça cálcio, magnésio e potássio.", l: "O camarão tira minerais da água para fazer a casca nova. Água de baixa salinidade perde potássio e magnésio com o tempo, e aí aparece cãibra e casca mole.", d: "Compare com a água do mar na sua salinidade. A 20 ppt o potássio bom fica perto de 230 mg/L.", e: "banc", ok: s => leuPov(s, ["ca", "mg", "k"]) },
-  { t: "Leve o lote até 12 g e despesque no tanque. Meta: 90% de sobrevivência.", l: "Daqui em diante a carga só cresce: mais ração, mais sólidos, mais gasto de alcalinidade. Meça, corrija cedo e não deixe o cone passar de 15 por muito tempo.", ok: s => !!s.fim, d: "Use o Relógio para passar os dias e o Fazer agora para não esquecer nada." }
+  { t: "Leve o lote até 12 g e despesque no tanque. Meta: 90% de sobrevivência.", l: "Daqui em diante a carga só cresce: mais ração, mais sólidos, mais gasto de alcalinidade. Meça, corrija cedo e não deixe o cone passar de 20 por muito tempo (sólidos de 400–600 mg/L).", ok: s => !!s.fim, d: "Use o Relógio para passar os dias e o Fazer agora para não esquecer nada." }
 ];
 
 TX.quiz = {
@@ -1344,9 +1352,9 @@ TX.gloss = [
   ["Nitrato", "Produto final. Acumula no fim do ciclo; até 177 mg/L foi aceitável (Furtado 2015)."],
   ["Alcalinidade", "Reserva que segura o pH. Meta 150 a 180 mg/L."],
   ["Oxigênio dissolvido (OD)", "Só com ar o teto é cerca de 100% de saturação (6,8 mg/L a 28 °C e 25 ppt, tabela de saturação). Os difusores de disco (bolha fina, 1 por m²) chegam perto do teto. O Nutrat não mexe no oxigênio: ele limpa a matéria orgânica que o gasta."],
-  ["Cone Imhoff", "Mede o volume de floco em 1 litro. Meta 10 a 15 mL/L."],
+  ["Cone Imhoff", "Mede o volume de floco em 1 litro. Meta 10 a 20 mL/L (regra do app, revisão de 29/11)."],
   ["Floco", "Grumos de bactérias, algas e restos. Come amônia e vira alimento."],
-  ["Prebiótico", "Balde de 20 L vedado com 600 g de puim, 250 g de açúcar e 100 g de bicarbonato, 24 h no sol, sem ar."],
+  ["Prebiótico", "Balde de 20 L vedado com 600 g de puim, 250 g de açúcar (60 g na maturação) e 100 g de bicarbonato, 24 h no sol, sem ar."],
   ["Simbiótico", "Bombona de 80 L com ar forte: prebiótico + 30 g de Bactrat P por balde. Saem 20 L por dia para o tanque."],
   ["Relação C:N", "Carbono por nitrogênio que entra no tanque. Perto de 10 as bactérias do floco dão conta da amônia."],
   ["Muda", "Troca da casca. Mais comum perto da lua cheia e da nova. Casca mole é hora frágil."],
@@ -1378,13 +1386,13 @@ TX.desafios = [
   { id: "amonia", n: "Pico de amônia", dc: 32, h: 7, horas: 36, txt: "Dia 32. A amônia subiu durante a noite e o pH está alto. Você tem 36 horas para trazer a amônia para menos de 1 mg/L sem perder mais de 2% do lote.",
     mut: s => { s.agua.TAN = 7; s.agua.alk = 160; s.agua.CO2 = 44 * (s.agua.alk / 50) / Math.pow(10, 8.55 - 5.95); /* pH 8,55 no começo, em qualquer rodada e alcalinidade 160 (29/11: antes CO₂ × 0,45 dava 8,5 a 8,8 e a alcalinidade variava de 147 a 190 conforme a rodada) */ s.agua.AOB *= 0.1; s.agua.NOB *= 0.1; s.agua.C = Math.min(s.agua.C, 5); } /* cenário: carbono acabou e nitrificantes fracas (motor recalibrado 27/11) */, fim: (v, perda) => [[v.TAN < 1, "Amônia abaixo de 1 (ficou " + v.TAN.toFixed(2) + ")"], [perda < 2, "Perda menor que 2% (foi " + perda.toFixed(1) + "%)"]] },
   { id: "noite", n: "Madrugada pesada", dc: 88, h: 21, horas: 11, txt: "Dia 88, 21 h. O tanque está carregado de sólidos e sobrou ração. Segure o oxigênio em 72% (5 mg/L) ou mais até as 8 h.",
-    mut: s => { s.agua.OMc += 40; s.agua.H += 450; s.agua.DO = Math.max(s.agua.DO, 5.6); /* 29/11: começa às 21 h com uns 81% (5,6 mg/L) em qualquer rodada; antes podia começar já em 5,0 e não dava tempo de agir */ s.estufa.aeracao = "normal"; s.estufa.decantador = false; }, fim: (v, perda, mn) => [[mn.DO >= 5, "Oxigênio mínimo de 72% (5 mg/L) (foi " + Math.round(mn.DO / 6.9 * 100) + "%, " + mn.DO.toFixed(1) + " mg/L" + ")"], [perda < 1, "Perda menor que 1% (foi " + perda.toFixed(1) + "%)"]] },
+    mut: s => { s.agua.OMc += 40; s.agua.H += 450; s.agua.DO = 5.6; s.agua.T = Math.max(s.agua.T, 29.5); /* 29/11: noite quente em qualquer rodada (com ração a 90% da tabela a rodada fria vencia sem agir) */ /* 29/11: começa às 21 h com uns 81% (5,6 mg/L) em qualquer rodada; antes podia começar já em 5,0 e não dava tempo de agir */ s.estufa.aeracao = "normal"; s.estufa.decantador = false; }, fim: (v, perda, mn) => [[mn.DO >= 5, "Oxigênio mínimo de 72% (5 mg/L) (foi " + Math.round(mn.DO / 6.9 * 100) + "%, " + mn.DO.toFixed(1) + " mg/L" + ")"], [perda < 1, "Perda menor que 1% (foi " + perda.toFixed(1) + "%)"]] },
   { id: "alc", n: "Alcalinidade despencando", dc: 60, h: 6, horas: 48, txt: "Dia 60. A alcalinidade caiu para perto de 75 e o pH vem junto. Em 48 horas leve a alcalinidade a 140 ou mais sem deixar o pH passar de 8,6.",
     mut: s => { s.agua.alk = 75; }, fim: (v, perda, mn, mx) => [[v.alk >= 140, "Alcalinidade de 140 ou mais (ficou " + v.alk.toFixed(0) + ")"], [mx.pH <= 8.6, "pH máximo de 8,6 (foi " + mx.pH.toFixed(2) + ")"], [perda < 1, "Perda menor que 1%"]] },
   { id: "calor", n: "Onda de calor", dc: 50, h: 9, horas: 48, txt: "Dia 50. Três dias de sol forte pela frente e o sombrite está aberto. Em 48 horas a água não pode passar de 32,5 °C depois das primeiras 6 horas.",
     mut: s => { s.clima.calor = 3; s.clima.solForcado = 3; s.clima.frente = 0; s.clima.tMedDia = 26; s.clima.tipo = "sol"; s.clima.nuvem = 0.15; s.clima.chuva = false; s.estufa.sombrite = false; s.agua.T = 32.0; }, fim: (v, perda, mn, mx) => [[mx.Ttarde <= 32.5, "Água até 32,5 °C (chegou a " + mx.Ttarde.toFixed(1) + ")"], [perda < 1, "Perda menor que 1%"]] },
-  { id: "cone", n: "Cone alto e espuma crespa", dc: 75, h: 6, horas: 72, txt: "Dia 75. Floco demais: cone perto de 30. Em 72 horas traga o cone para menos de 22 sem deixar o oxigênio cair de 58% (4 mg/L).",
-    mut: s => { s.agua.H = 650; s.estufa.decantador = false; }, fim: (v, perda, mn) => [[v.cone < 22, "Cone abaixo de 22 (ficou " + v.cone.toFixed(0) + ")"], [mn.DO >= 4, "Oxigênio mínimo de 58% (4 mg/L) (foi " + Math.round(mn.DO / 6.9 * 100) + "%, " + mn.DO.toFixed(1) + " mg/L" + ")"]] },
+  { id: "cone", n: "Cone alto e espuma crespa", dc: 75, h: 6, horas: 72, txt: "Dia 75. Floco demais: cone perto de 30. Em 72 horas traga o cone para menos de 20 (onde o decantador liga) sem deixar o oxigênio cair de 58% (4 mg/L).",
+    mut: s => { s.agua.H = 650; s.estufa.decantador = false; } /* 29/11: meta de 22 para 20, a nova linha do decantador */, fim: (v, perda, mn) => [[v.cone < 20, "Cone abaixo de 20 (ficou " + v.cone.toFixed(0) + ")"], [mn.DO >= 4, "Oxigênio mínimo de 58% (4 mg/L) (foi " + Math.round(mn.DO / 6.9 * 100) + "%, " + mn.DO.toFixed(1) + " mg/L" + ")"]] },
   { id: "verde", n: "Água verde demais", dc: 20, h: 9, horas: 48, txt: "Dia 20. A água esverdeou forte e o pH dispara à tarde. A amônia está em 3 e, com pH alto, vira tóxica (NH₃). No segundo dia a amônia tóxica não pode passar de 0,1 mg/L, e a perda tem de ficar abaixo de 4%.",
     mut: s => { s.agua.alg = 115; s.agua.TAN = Math.max(s.agua.TAN, 3); s.agua.alk = 160; s.agua.CO2 = 44 * (s.agua.alk / 50) / Math.pow(10, 8.8 - 5.95); /* pH 8,8 e alcalinidade 160 no começo em qualquer rodada (29/11: antes variavam de 8,3 a 9,1 e de 160 a 184 conforme a rodada) */ s.estufa.sombrite = false; s.clima.tipo = "sol"; s.clima.nuvem = 0.15; s.clima.chuva = false; }, fim: (v, perda, mn, mx) => [[mx.nh3fim <= 0.1, "Amônia tóxica até 0,1 mg/L no segundo dia (foi " + mx.nh3fim.toFixed(2) + ")"], [perda < 4 /* 29/11: de 2 para 4%, como o Vibrio; com a cartela lendo 2 ou 4 para 3 mg/L o manejo certo perde 1 a 3,4% (regra do app) */, "Perda menor que 4% (foi " + perda.toFixed(1) + "%)"]] },
   { id: "floco", n: "Floco morto", dc: 55, h: 6, horas: 36, txt: "Dia 55. O floco morreu: água acinzentada e amônia em 5 mg/L. Em 36 horas traga a amônia para menos de 1 sem perder mais de 5% do lote.",
@@ -1461,7 +1469,7 @@ function nomeLua() { const a = E.idadeLua(E.agoraMs(st)); return a < 1.9 || a > 
 function ajudante() {
   const j = G.ajud; if (!(j.tratos || j.rotina || j.medir || j.sombrite || j.bombona) || !st.agua.cheio) return;
   const ar = st.estufa.aeracao, r = j.rotina;
-  E.piloto(st, { prep: false, cloro: 0, simbio: j.bombona, nutrat: r, bicarb: r, carbono: r, acucar: r, decantador: r, aguaDoce: r, rodo: r, minerais: false, medir: j.medir, sombrite: j.sombrite, tratos: j.tratos, despescar: false });
+  E.piloto(st, { prep: false, cloro: 0, simbio: j.bombona, nutrat: r, bicarb: r, carbono: r, acucar: r, decantador: r, troca: r, aguaDoce: r, rodo: r, minerais: false, medir: j.medir, sombrite: j.sombrite, tratos: j.tratos, despescar: false });
   if (!r) st.estufa.aeracao = ar;
 }
 function posTempo() {
@@ -1553,7 +1561,7 @@ function tarefas() {
     else if (r && feitos < slots.length) add("Próximo trato às " + slots[feitos] + " h: " + r.porTrato + " g.", "Relógio");
     if (feitos > 0 && h >= 20 && !st.leituras.some(l => l.k === "bandeja" && Math.floor((l.t + 360) / 1440) === dia)) add("Conferir a bandeja.", "Balde de ração no tanque"); }
   if (!j.rotina) { const RE = { nutrat: /Nutrat/, simbiotico: /simbiótico no tanque/, bicarbonato: /g de bicarbonato:/, farelo: /puim/, acucar: /açúcar/, alc: /g de bicarbonato:/, acido_fosforico: /ácido fosfórico/, agua_doce: /água doce/ };
-    const LUG = { nutrat: "Estante Só Bioflocos", simbiotico: "Bombona e balde", decantador: "Decantador", agua_doce: "Caixa d'água e registro", azomite_racao: "Depósito de ração" };
+    const LUG = { troca_sol: "Caixa d'água e registro", nutrat: "Estante Só Bioflocos", simbiotico: "Bombona e balde", decantador: "Decantador", agua_doce: "Caixa d'água e registro", azomite_racao: "Depósito de ração" };
     if (h >= 6 && h < 20) E.appDoses(st).forEach(d => { if (d.k === "azomite_racao" || d.k === "cn" || d.k === "cn_mat") return; if (d.k === "simbiotico" && !(b.fase === "simbio" && st.t - b.t0 >= 24 * 60)) return; if (RE[d.k] && hoje(RE[d.k])) return;
       add(d.nome + ": " + (typeof d.qtd === "number" ? nf(d.qtd) + " " + d.un : d.qtd) + ".", LUG[d.k] || "Estante Só Bioflocos", d.k === "acucar" || d.k === "decantador" ? 1 : 0); });
     if (h >= 8 && h < 9 && st.estufa.aeracao !== "max") add("Academia: ar no máximo por 1 hora.", "Soprador"); if (h >= 9 && st.estufa.aeracao === "max" && !jm && !(le("od", 6) && le("od", 6).v < 5)) add("Voltar o ar ao normal (a academia acabou).", "Soprador");
@@ -1700,10 +1708,10 @@ function trato() {
 }
 function povoar() {
   abre("Soltar as pós-larvas", c => {
-    let dens = 500, acl = true; P(c, "Escolha a densidade e se vai aclimatar. O saco vem do laboratório a 28 ppt e 26 °C.");
-    const g = el("div", "lin"); [250, 500, 750, 1000].forEach(d => { const b = el("button", "sel" + (d === 500 ? " on" : ""), d + " por m²"); b.type = "button"; b.onclick = () => { dens = d; [...g.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); }; g.appendChild(b); }); c.appendChild(g);
+    let dens = 350, acl = true; P(c, "Escolha a densidade e se vai aclimatar. O saco vem do laboratório a 28 ppt e 26 °C.");
+    const g = el("div", "lin"); [250, 350, 500, 750, 1000].forEach(d => { const b = el("button", "sel" + (d === 350 ? " on" : ""), d + " por m²"); b.type = "button"; b.onclick = () => { dens = d; [...g.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); }; g.appendChild(b); }); c.appendChild(g);
     const g2 = el("div", "lin"); [["Aclimatar 90 min", true], ["Soltar direto", false]].forEach(([t, v]) => { const b = el("button", "sel" + (v ? " on" : ""), t); b.type = "button"; b.onclick = () => { acl = v; [...g2.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); }; g2.appendChild(b); }); c.appendChild(g2);
-    if (G.modo === "aprender") P(c, "Dica: 500 por m² é a densidade do manual. Acima disso o oxigênio e os sólidos apertam muito no fim do ciclo. Confirme cloro zero e amônia e nitrito abaixo de 1 antes de soltar.", "nota");
+    if (G.modo === "aprender") P(c, "Dica: 350 por m² (cerca de 400 por m³) é a densidade escolhida para o 1º ciclo, perto do ponto de maior sobrevivência calculado no Xu 2025 (352/m³; 93,5% a 400/m³ e 84% a 600/m³). 500 por m² é a do manual (cerca de 575 por m³): o oxigênio e os sólidos apertam mais no fim do ciclo. Confirme cloro zero e amônia e nitrito abaixo de 1 antes de soltar.", "nota");
     c.appendChild(bt("Povoar", () => { const r = faz("povoar", { densidade: dens, aclimatar: acl }); if (r.ok) G.mao = null; fecha(); }, "p"));
   });
 }
@@ -1748,7 +1756,7 @@ function bombona() {
       c.appendChild(bt("Levar 20 L ao tanque", () => pega("simb"), hb >= 24 ? "p" : ""));
       let arm = false; const d = bt("Descartar e lavar a bombona", () => { if (!arm) { arm = true; d.textContent = "Toque de novo para confirmar"; return; } faz("bombona_descartar"); bombona(); }, "r"); c.appendChild(d);
     }
-    if (G.modo === "aprender") P(c, "Dica: rotina do Wagner. Balde de 20 L vedado com 600 g de puim + 250 g de açúcar + 100 g de bicarbonato, 24 h no sol (fase sem ar). A bombona de 80 L começa com 4 baldes e 30 g de Bactrat P por balde, com ar forte. Depois, todo dia: saem 20 L para o tanque e entra 1 balde novo. pH da bombona entre 7,0 e 7,5; abaixo de 5 as bactérias morrem.", "nota");
+    if (G.modo === "aprender") P(c, "Dica: rotina do Wagner. Balde de 20 L vedado com 600 g de puim + 250 g de açúcar (60 g na maturação, antes de povoar) + 100 g de bicarbonato, 24 h no sol (fase sem ar). A bombona de 80 L começa com 4 baldes e 30 g de Bactrat P por balde, com ar forte. Depois, todo dia: saem 20 L para o tanque e entra 1 balde novo. pH da bombona entre 7,0 e 7,5; abaixo de 5 as bactérias morrem.", "nota");
   });
 }
 function registroAgua() {
@@ -1930,7 +1938,7 @@ function desafios() {
 function iniciaDesafio(d) {
   let pr; abre("Preparando o tanque", c => { pr = P(c, "Criando um cultivo até o dia " + d.dc + "…"); });
   const pronto = s => s.camarao.povoado != null && (s.t - s.camarao.povoado) / 1440 >= d.dc && Math.floor(E.horaLocal(s) + 0.01) === d.h && !E.janelaMuda(E.agoraMs(s)); /* 29/11: o desafio começa fora da janela de muda (na janela o camarão está mais sensível e o ácido não entra; o dia pode passar alguns do anunciado) */
-  simula({}, pronto, s => { pr.textContent = "Criando um cultivo até o dia " + d.dc + "… dia " + Math.max(0, Math.floor(s.camarao.povoado != null ? (s.t - s.camarao.povoado) / 1440 : 0)); }, s => {
+  simula({ dens: 500 /* desafios: cenários de tanque carregado, calibrados a 500/m² (29/11) */ }, pronto, s => { pr.textContent = "Criando um cultivo até o dia " + d.dc + "… dia " + Math.max(0, Math.floor(s.camarao.povoado != null ? (s.t - s.camarao.povoado) / 1440 : 0)); }, s => {
     if (s.fim || !(s.camarao.n > 0)) return iniciaDesafio(d);
     d.mut(s); s.eventos.forEach(e => e.v = 1); st = s; G = novoG("desafio", null); G.ajud.tratos = true; G.ajud.bombona = true; G.des = { id: d.id, t0: s.t, n0: s.camarao.n }; G.hAj = Math.floor(s.t / 60); liga();
     entra(); abre(d.n, c => { P(c, d.txt); P(c, "O ajudante dá os tratos e cuida da bombona. O resto é com você: maleta para medir, celular para calcular, relógio para passar o tempo.", "nota"); c.appendChild(bt("Começar", fecha, "p")); c.appendChild(bt("Assistir no automático, com aula", () => { fecha(); if (AUTO) AUTO.liga(true); })); c.appendChild(bt("Ajuda: o que fazer", ajudaDes)); });
@@ -1953,8 +1961,8 @@ function desafioChecar() {
     if (!ok) c.appendChild(bt("Ajuda: o que eu devia ter feito", ajudaDes)); c.appendChild(bt("Tentar de novo", () => iniciaDesafio(d))); c.appendChild(bt("Outro desafio", desafios)); c.appendChild(bt("Voltar ao início", () => { fecha(); capa(); }, "p")); });
 }
 function comparar() {
-  const dens = [250, 500, 750, 1000], linhas = []; let pr;
-  abre("Comparar densidades", c => { pr = P(c, "Rodando 4 ciclos completos com o manejo do manual…"); });
+  const dens = [250, 350, 500, 750, 1000], linhas = []; let pr;
+  abre("Comparar densidades", c => { pr = P(c, "Rodando 5 ciclos completos (um por densidade) com o manejo do manual…"); });
   (function prox(i) {
     if (i >= dens.length) return abre("Comparar densidades", c => { P(c, "Mesmo manejo do manual, do tanque cru à despesca, em 20 m³. Cada rodada sorteia um clima diferente.");
       tabela(c, ["Por m²", "Sobrev.", "Peso", "Dias", "kg", "Conversão", "Lucro (com energia)"], linhas); P(c, "O lucro já desconta a energia do soprador do preparo à despesca. Preços aproximados; troque pelos seus no app.", "nota"); });
@@ -1979,7 +1987,7 @@ function cenarioXu() { // Xu et al. 2025, Fishes 10:326: 200 e 800 camarões por
 }
 
 /* ---------- capa ---------- */
-function partidaEscolha() { try { const v = JSON.parse(localStorage.getItem("bf_partida") || "null"); if (v && typeof v.nh4cl === "boolean" && typeof v.nitrif === "boolean") return Object.assign({ catalisador: false }, v); } catch (e) { } return { nh4cl: true, nitrif: true, catalisador: false }; }
+function partidaEscolha() { try { const v = JSON.parse(localStorage.getItem("bf_partida") || "null"); if (v && typeof v.nh4cl === "boolean" && typeof v.nitrif === "boolean") return Object.assign({ catalisador: false, decantador: true }, v); } catch (e) { } return { nh4cl: true, nitrif: true, catalisador: false, decantador: true }; }
 function guardaPartida(v) { try { localStorage.setItem("bf_partida", JSON.stringify(v)); } catch (e) { } }
 function capa() {
   if (AUTO) AUTO.sai();
@@ -1995,8 +2003,8 @@ function capa() {
   c.appendChild(el("span", "tag", "Começar do zero"));
   { const pt = partidaEscolha(), box = el("div", "nota"); box.appendChild(el("b", "", "Partida do tanque (maturação)")); /* escolha do Wagner 27/11: com e sem */
     const linha = (txt, k, sim, nao) => { const l = el("div", "lin"); const sp = el("span", "", txt); sp.style.cssText = "flex:1 1 auto;align-self:center"; l.appendChild(sp); const b1 = bt(sim, () => { pt[k] = true; guardaPartida(pt); capa(); }, pt[k] ? "p" : ""), b2 = bt(nao, () => { pt[k] = false; guardaPartida(pt); capa(); }, pt[k] ? "" : "p"); b1.style.flex = b2.style.flex = "0 0 auto"; l.appendChild(b1); l.appendChild(b2); box.appendChild(l); };
-    linha("Cloreto de amônio", "nh4cl", "Com", "Sem"); linha("Nitrificante comercial", "nitrif", "Com", "Sem"); linha("Catalisador de flocos", "catalisador", "Com", "Sem"); /* pedido do Wagner 28/11 */
-    box.appendChild(el("div", "", (pt.nh4cl ? "" : "Sem cloreto de amônio: 100 g de ração por dia na maturação (manual 5.2, estimativa). ") + (pt.nitrif ? "Com nitrificante a nitrificação arranca antes; é o caminho de maior sobrevivência no jogo." : "Sem nitrificante o nitrito sobe mais e por mais tempo (tese do Pimentel, Cap. III–IV, sem maturação, sem cloreto de amônio e sem inóculo: nitrito máximo de 37 a 52 mg/L e 67 a 89% de sobrevivência, com trocas de 30% da água).") + (pt.catalisador ? " Com catalisador: " + E.CAT_ML + " mL no simbiótico com pH 7 antes de cada dose de 20 L (canal Só Bioflocos; dose do Wagner, sem estudo). Age só no floco: floco maior e mais suspenso, e o cone marca menos. Não mexe na nitrificante 1 (Nitrosomonas) nem na nitrificante 2 (Nitrobacter e Nitrospira) nem pula a maturação." : ""))); c.appendChild(box); }
+    linha("Cloreto de amônio", "nh4cl", "Com", "Sem"); linha("Nitrificante comercial", "nitrif", "Com", "Sem"); linha("Catalisador de flocos", "catalisador", "Com", "Sem"); /* pedido do Wagner 28/11 */ linha("Decantador", "decantador", "Com", "Sem"); /* Wagner 29/11: "ter as 2 opções" */
+    box.appendChild(el("div", "", (pt.nh4cl ? "" : "Sem cloreto de amônio: 100 g de ração por dia na maturação (manual 5.2, estimativa). ") + (pt.nitrif ? "Com nitrificante a nitrificação arranca antes; é o caminho de maior sobrevivência no jogo." : "Sem nitrificante o nitrito sobe mais e por mais tempo (tese do Pimentel, Cap. III–IV, sem maturação, sem cloreto de amônio e sem inóculo: nitrito máximo de 37 a 52 mg/L e 67 a 89% de sobrevivência, com trocas de 30% da água).") + (pt.catalisador ? " Com catalisador: " + E.CAT_ML + " mL no simbiótico com pH 7 antes de cada dose de 20 L (canal Só Bioflocos; dose do Wagner, sem estudo). Age só no floco: floco maior e mais suspenso, e o cone marca menos. Não mexe na nitrificante 1 (Nitrosomonas) nem na nitrificante 2 (Nitrobacter e Nitrospira) nem pula a maturação." : "") + (pt.decantador === false ? " Sem decantador: o floco é controlado com troca diária pequena de água do fundo (até 7,9% ao dia), como em Xu et al. 2025 (tanques de 30 m³), segurando os sólidos no alvo da densidade. Gasta água e sal; não troque na maturação." : " Com decantador: liga com cone acima de 20 e desliga com 15 (revisão científica de 29/11)."))); c.appendChild(box); }
   c.appendChild(bt("Novo ciclo guiado (Aprender)", novo("aprender"), tem ? "" : "p"));
   c.appendChild(bt("Novo ciclo real, sem dicas", novo("real")));
   c.appendChild(bt("Assistir: ciclo automático com aula em voz", () => { if (AUTO) AUTO.pede = true; novo("real")(); }));

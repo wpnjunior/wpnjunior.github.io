@@ -1,5 +1,5 @@
 // Tanque Biofloco: funciona sem internet. A página busca a versão nova quando tem sinal; bibliotecas ficam guardadas.
-const V="bf-4";
+const V="bf-5";
 const BASE=["./","manifest.webmanifest","icon-192.png","icon-512.png","jogo/","jogo/manifest.webmanifest","jogo/engine.js",
   "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap",
   "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
