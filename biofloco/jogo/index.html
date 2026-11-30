@@ -2539,18 +2539,18 @@ const notaVoz = v => (/pt[-_]BR/i.test(v.lang) ? 10 : /^pt/i.test(v.lang) ? 4 : 
 const vozesPt = () => (window.speechSynthesis ? speechSynthesis.getVoices() : []).filter(v => /^pt/i.test(v.lang)).sort((a, b) => notaVoz(b) - notaVoz(a));
 function escolheVoz() { let nome = null; try { nome = localStorage.getItem("bf_voz"); } catch (e) { } const vs = vozesPt(); vozPt = (nome && vs.find(v => v.name === nome)) || vs[0] || null; }
 if (window.speechSynthesis) { escolheVoz(); speechSynthesis.onvoiceschanged = escolheVoz; }
-/* voz natural do ElevenLabs (pedido do Wagner 30/11). A chave fica só no Supabase (função biofloco-voz). Cada frase vira um mp3 no bucket público bf-voz,
+/* voz natural (pedido do Wagner 30/11; escolheu o Google Chirp 3 HD, grátis até 1 milhão de caracteres/mês). A chave fica só no Supabase (função biofloco-voz). Cada frase vira um mp3 no bucket público bf-voz,
    com nome = SHA-256 da voz + modelo + texto: o jogo procura o arquivo pronto primeiro, e frase repetida não gasta crédito. Frase nova precisa do login do app.
    Sem login, sem rede, sem cota ou demora acima de 8 s: a frase sai na voz do aparelho. */
-const EL = { SB: "https://culrfyientpolvodmmto.supabase.co", PUB: "sb_publishable_VLQegiTZl6clEnniAed1OQ_et23Vj-y", VOZ: "o5SEF8ldKBWn7OBNDti3", MOD: "eleven_multilingual_v2", on: true, off: false, gen: 0, au: null, solto: false };
-const EL_PRONTA = false; // vira true quando a função de voz estiver implantada e com a chave (escolha do Wagner pendente em 30/11)
+const EL = { SB: "https://culrfyientpolvodmmto.supabase.co", PUB: "sb_publishable_VLQegiTZl6clEnniAed1OQ_et23Vj-y", VOZ: "pt-BR-Chirp3-HD-Charon", MOD: "google-chirp3hd", on: true, off: false, gen: 0, au: null, solto: false };
+const EL_PRONTA = true; // função biofloco-voz implantada em 30/11 (Google Chirp 3 HD); sem a chave GOOGLE_TTS_KEY ela responde 503 e a aula usa a voz do aparelho
 try { EL.on = EL_PRONTA && localStorage.getItem("bf_eleven") !== "0"; } catch (e) { EL.on = false; }
 const elNorm = t => String(t).replace(/\s+/g, " ").trim().slice(0, 400);
 async function elHash(t) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(EL.VOZ + "|" + EL.MOD + "|" + t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
 async function elUrl0(t) {
   const u = EL.SB + "/storage/v1/object/public/bf-voz/" + EL.VOZ + "/" + await elHash(t) + ".mp3";
   try { const h = await fetch(u, { method: "HEAD" }); if (h.ok) return u; } catch (e) { }
-  if (EL.off) throw "sem cota"; const tk = window.__iaToken && await window.__iaToken(); if (!tk) throw "sem login";
+  if (EL.off) throw "sem cota"; const tk = window.__iaToken && await window.__iaToken(); if (!tk) { EL.off = true; throw "sem login"; } // sem login do app: o resto da sessão usa a voz do aparelho, sem atraso a cada frase
   const r = await fetch(EL.SB + "/functions/v1/biofloco-voz", { method: "POST", headers: { Authorization: "Bearer " + tk, apikey: EL.PUB, "Content-Type": "application/json" }, body: JSON.stringify({ t }) });
   const j = await r.json().catch(() => ({})); if (!r.ok || !j.url) { if (r.status === 402 || r.status === 503 || r.status === 429) EL.off = true; throw j.erro || r.status; } return j.url;
 }
@@ -2560,7 +2560,7 @@ const elPode = () => EL_PRONTA && EL.on && !!(window.crypto && crypto.subtle) &&
 function elSolta() { if (EL.solto) return; EL.solto = true; try { if (window.speechSynthesis && !speechSynthesis.speaking) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); } catch (e) { } if (EL.au && !EL.au.paused) return; try { EL.au = EL.au || new Audio(); EL.au.src = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA"; const pr = EL.au.play(); if (pr) pr.catch(() => { EL.solto = false; }); } catch (e) { EL.solto = false; } }
 ["pointerdown", "touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, elSolta, true));
 let pend = null; const soltaPend = () => { const f = pend; pend = null; if (f) setTimeout(f, 0); }; // fala cortada: o fim dela sai na hora, como no cancel da voz do aparelho (hospital 30/11)
-if (window.speechSynthesis) { const c0 = speechSynthesis.cancel.bind(speechSynthesis); try { speechSynthesis.cancel = () => { EL.gen++; try { EL.au && EL.au.pause(); } catch (e) { } c0(); soltaPend(); }; } catch (e) { } } // Pausar, Sair e a voz do jogador calam também o áudio do ElevenLabs
+if (window.speechSynthesis) { const c0 = speechSynthesis.cancel.bind(speechSynthesis); try { speechSynthesis.cancel = () => { EL.gen++; try { EL.au && EL.au.pause(); } catch (e) { } c0(); soltaPend(); }; } catch (e) { } } // Pausar, Sair e a voz do jogador calam também o áudio da voz natural
 function falaEl(ps, id, acabou, aparelho) {
   const g = EL.gen, prom = []; let i = 0, caiu = false;
   const pede = k => { if (k < ps.length && !prom[k]) { prom[k] = elUrl(elNorm(ps[k])); prom[k].catch(() => { }); } }; // a frase e a seguinte: sem rajada de pedidos (limite do serviço e da cota)
@@ -2617,7 +2617,7 @@ bVoz.onclick = () => { if (V.on) desliga(); else vozLiga(); };
 function painelVoz() { // Menu > Voz da narração: escolher a voz e a velocidade, com teste
   abre("Voz da narração", c => { const vs = vozesPt();
     if (!vs.length && !elPode()) { P(c, "Este aparelho não tem voz em português instalada. No iPhone: Ajustes > Acessibilidade > Conteúdo Falado > Vozes > Português (Brasil) e baixe uma voz Aprimorada ou Premium. No Windows, o Edge já traz vozes naturais (Francisca, Antonio)."); return; }
-    if (EL_PRONTA) c.appendChild(bt((EL.on ? "✓ " : "") + "Voz natural ElevenLabs (José Pininga)" + (EL.off ? " — sem cota agora" : ""), () => { EL.on = !EL.on; EL.off = false; try { localStorage.setItem("bf_eleven", EL.on ? "1" : "0"); } catch (e) { } fala(EL.on ? "Voz natural ligada." : "Voz do aparelho.", null, true); painelVoz(); }, EL.on ? "p" : ""));
+    if (EL_PRONTA) c.appendChild(bt((EL.on ? "✓ " : "") + "Voz natural do Google (Charon)" + (EL.off ? " — sem cota agora" : ""), () => { EL.on = !EL.on; EL.off = false; try { localStorage.setItem("bf_eleven", EL.on ? "1" : "0"); } catch (e) { } fala(EL.on ? "Voz natural ligada." : "Voz do aparelho.", null, true); painelVoz(); }, EL.on ? "p" : ""));
     if (EL_PRONTA) P(c, "A voz natural precisa de internet e do login do app neste aparelho. Sem isso, ou quando a cota do mês acaba, a aula usa a voz do aparelho abaixo.", "nota");
     P(c, "As vozes do topo são as mais naturais deste aparelho. Toque para ouvir e escolher.");
     vs.forEach(v => { const b = el("button", "sel" + (vozPt && v.name === vozPt.name ? " on" : ""), v.name + (notaVoz(v) >= 15 ? "  ★ natural" : "")); b.type = "button"; b.style.textAlign = "left";
