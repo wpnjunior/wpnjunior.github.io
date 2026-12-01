@@ -2355,7 +2355,7 @@ function qtd(s) { // primeiro número com unidade opcional
 function falaTxt(s) {
   return String(s).replace(/(\d+)\.(\d+)/g, (m, a, b) => b.length === 3 && a !== "0" ? m : a + "," + b).replace(/\s*CaCO₃/g, "").replace(/O₂/g, "O2").replace(/\(NH₃\)/g, "").replace(/NH₃/g, "amônia tóxica").replace(/NH₄⁺/g, "amônio").replace(/CO₂/g, "gás carbônico").replace(/m³/g, " metros cúbicos").replace(/°C/g, " graus")
     .replace(/(?<![\d,.])1\s?mg\/L/g, "1 miligrama por litro").replace(/(?<![\d,.])1\s?(g|kg|L)\b/g, (m, u) => "1 " + ({ g: "grama", kg: "quilo", L: "litro" })[u]).replace(/por m³/g, "por metro cúbico").replace(/\/m²/g, " por metro quadrado").replace(/m²/g, " metros quadrados").replace(/m³/g, " metros cúbicos").replace(/\bOD\b/g, "oxigênio").replace(/mg\/L/g, " miligramas por litro").replace(/mL\/L/g, " mililitros por litro").replace(/(\d)\s?mL\b/g, "$1 mililitros").replace(/(\d)\s?kg\b/g, "$1 quilos").replace(/(\d)\s?g\b/g, "$1 gramas").replace(/(\d)\s?L\b/g, "$1 litros")
-    .replace(/por\s+metros cúbicos/g, "por metro cúbico").replace(/por\s+metros quadrados/g, "por metro quadrado").replace(/(\d)\s?h\b/g, "$1 horas").replace(/\bppt\b/g, "partes por mil").replace(/−/g, "menos ").replace(/×/g, " vezes ").replace(/≥/g, "maior ou igual a ").replace(/≤/g, "menor ou igual a ").replace(/→/g, ", ").replace(/[›•·]/g, ", ").replace(/\s+/g, " ").trim();
+    .replace(/por\s+metros cúbicos/g, "por metro cúbico").replace(/por\s+metros quadrados/g, "por metro quadrado").replace(/(\d)\s?h\b/g, "$1 horas").replace(/\bppt\b/g, "partes por mil").replace(/(\d)\s?–\s?(\d)/g, "$1 a $2").replace(/−/g, "menos ").replace(/×/g, " vezes ").replace(/≥/g, "maior ou igual a ").replace(/≤/g, "menor ou igual a ").replace(/→/g, ", ").replace(/[›•·]/g, ", ").replace(/\s+/g, " ").trim();
 }
 function odTxt(v) { const a = st.agua, s = a.cheio ? E.doSat(a.T, a.S) : 0; return s ? nf(v / s * 100, 0) + "% (" + nf(v, 1) + " mg/L)" : nf(v, 1) + " mg/L"; }
 const PN = { od: "oxigênio", temp: "temperatura", ph: "pH", sal: "salinidade", alk: "alcalinidade", tan: "amônia", no2: "nitrito", no3: "nitrato", cl: "cloro", cone: "cone Imhoff", ca: "cálcio", mg: "magnésio", k: "potássio", peso: "peso médio", phBomb: "pH da bombona" };
@@ -2539,16 +2539,50 @@ const notaVoz = v => (/pt[-_]BR/i.test(v.lang) ? 10 : /^pt/i.test(v.lang) ? 4 : 
 const vozesPt = () => (window.speechSynthesis ? speechSynthesis.getVoices() : []).filter(v => /^pt/i.test(v.lang)).sort((a, b) => notaVoz(b) - notaVoz(a));
 function escolheVoz() { let nome = null; try { nome = localStorage.getItem("bf_voz"); } catch (e) { } const vs = vozesPt(); vozPt = (nome && vs.find(v => v.name === nome)) || vs[0] || null; }
 if (window.speechSynthesis) { escolheVoz(); speechSynthesis.onvoiceschanged = escolheVoz; }
+/* voz natural (pedido do Wagner 30/11; escolheu o Google Chirp 3 HD, grátis até 1 milhão de caracteres/mês). A chave fica só no Supabase (função biofloco-voz). Cada frase vira um mp3 no bucket público bf-voz,
+   com nome = SHA-256 da voz + modelo + texto: o jogo procura o arquivo pronto primeiro, e frase repetida não gasta crédito. Frase nova precisa do login do app.
+   Sem login, sem rede, sem cota ou demora acima de 8 s: a frase sai na voz do aparelho. */
+const EL = { SB: "https://culrfyientpolvodmmto.supabase.co", PUB: "sb_publishable_VLQegiTZl6clEnniAed1OQ_et23Vj-y", VOZ: "pt-BR-Chirp3-HD-Charon", MOD: "google-chirp3hd", on: true, off: false, gen: 0, au: null, solto: false };
+const EL_PRONTA = true; // função biofloco-voz implantada em 30/11 (Google Chirp 3 HD); sem a chave GOOGLE_TTS_KEY ela responde 503 e a aula usa a voz do aparelho
+try { EL.on = EL_PRONTA && localStorage.getItem("bf_eleven") !== "0"; } catch (e) { EL.on = false; }
+const elNorm = t => String(t).replace(/\s+/g, " ").trim().slice(0, 400);
+async function elHash(t) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(EL.VOZ + "|" + EL.MOD + "|" + t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+async function elUrl0(t) {
+  const u = EL.SB + "/storage/v1/object/public/bf-voz/" + EL.VOZ + "/" + await elHash(t) + ".mp3";
+  try { const h = await fetch(u, { method: "HEAD" }); if (h.ok) return u; } catch (e) { }
+  if (EL.off) throw "sem cota"; const tk = window.__iaToken && await window.__iaToken(); if (!tk) { EL.off = true; throw "sem login"; } // sem login do app: o resto da sessão usa a voz do aparelho, sem atraso a cada frase
+  const r = await fetch(EL.SB + "/functions/v1/biofloco-voz", { method: "POST", headers: { Authorization: "Bearer " + tk, apikey: EL.PUB, "Content-Type": "application/json" }, body: JSON.stringify({ t }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j.url) { if (r.status === 402 || r.status === 503 || r.status === 429) EL.off = true; throw j.erro || r.status; } return j.url;
+}
+const elUrl = t => Promise.race([elUrl0(t), new Promise((_, n) => setTimeout(() => n("demorou"), 8000))]);
+const elPode = () => EL_PRONTA && EL.on && !!(window.crypto && crypto.subtle) && typeof Audio !== "undefined";
+/* iPhone: o áudio só toca depois de um toque; o primeiro toque na página destrava o mesmo elemento de áudio que a aula usa depois */
+function elSolta() { if (EL.solto) return; EL.solto = true; try { if (window.speechSynthesis && !speechSynthesis.speaking) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); } catch (e) { } if (EL.au && !EL.au.paused) return; try { EL.au = EL.au || new Audio(); EL.au.src = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA"; const pr = EL.au.play(); if (pr) pr.catch(() => { EL.solto = false; }); } catch (e) { EL.solto = false; } }
+["pointerdown", "touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, elSolta, true));
+let pend = null; const soltaPend = () => { const f = pend; pend = null; if (f) setTimeout(f, 0); }; // fala cortada: o fim dela sai na hora, como no cancel da voz do aparelho (hospital 30/11)
+if (window.speechSynthesis) { const c0 = speechSynthesis.cancel.bind(speechSynthesis); try { speechSynthesis.cancel = () => { EL.gen++; try { EL.au && EL.au.pause(); } catch (e) { } c0(); soltaPend(); }; } catch (e) { } } // Pausar, Sair e a voz do jogador calam também o áudio da voz natural
+function falaEl(ps, id, acabou, aparelho) {
+  const g = EL.gen, prom = []; let i = 0, caiu = false;
+  const pede = k => { if (k < ps.length && !prom[k]) { prom[k] = elUrl(elNorm(ps[k])); prom[k].catch(() => { }); } }; // a frase e a seguinte: sem rajada de pedidos (limite do serviço e da cota)
+  const vivo = () => V.idFala === id && EL.gen === g;
+  const cai = k => { if (caiu || !vivo()) return; caiu = true; aparelho(ps.slice(k).join(" ")); };
+  const toca = () => { if (!vivo()) return; if (i >= ps.length) return acabou(); pede(i); pede(i + 1);
+    prom[i].then(u => { if (!vivo()) return; const a = EL.au = EL.au || new Audio(); a.onended = () => { i++; toca(); }; a.onerror = () => cai(i); a.src = u; a.defaultPlaybackRate = a.playbackRate = VR.rate; const pr = a.play(); if (pr) pr.catch(() => cai(i)); }, () => cai(i)); };
+  toca();
+}
 function fala(txt, depois, quieto) {
-  if (!window.speechSynthesis) { if (depois) depois(); return; }
+  if (!window.speechSynthesis && !elPode()) { if (depois) depois(); return; }
   V.falando = true; try { rc && rc.abort(); } catch (e) { }
-  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); let fim = false;
+  EL.gen++; try { EL.au && EL.au.pause(); } catch (e) { } soltaPend(); if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); let fim = false;
   // frases juntas em blocos de até ~230 letras: fala corrida, sem pausa a cada ponto (o Chrome corta falas muito longas)
-  const partes = []; (falaTxt(txt).match(/[^.;:!?]+[.;:!?]*/g) || [txt]).forEach(f => { const u = partes.length - 1; if (u >= 0 && (partes[u] + f).length <= 230) partes[u] += f; else partes.push(f); });
   const id = (V.idFala = (V.idFala || 0) + 1); let trava = null; /* trava própria de cada fala: o fim atrasado de uma fala cortada não solta a fala nova (hospital 26/11) */
-  const acabou = () => { if (fim) return; fim = true; clearTimeout(trava); if (V.idFala === id) { V.falando = false; mostra(""); } if (depois) depois(); };
-  trava = setTimeout(acabou, falaTxt(txt).length * 95 + 4000); // o Chrome às vezes não avisa o fim
-  partes.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = vozPt ? vozPt.lang : "pt-BR"; if (vozPt) u.voice = vozPt; u.rate = VR.rate; u.pitch = 1; if (i === partes.length - 1) { u.onend = acabou; u.onerror = acabou; } speechSynthesis.speak(u); });
+  const acabou = () => { if (fim) return; fim = true; if (pend === acabou) pend = null; clearTimeout(trava); if (V.idFala === id) { V.falando = false; mostra(""); } if (depois) depois(); };
+  const aparelho = t => { if (!window.speechSynthesis) return acabou(); const pp = []; (t.match(/[^.;:!?]+[.;:!?]*/g) || [t]).forEach(f => { const u = pp.length - 1; if (u >= 0 && (pp[u] + f).length <= 230) pp[u] += f; else pp.push(f); });
+    pp.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = vozPt ? vozPt.lang : "pt-BR"; if (vozPt) u.voice = vozPt; u.rate = VR.rate; u.pitch = 1; if (i === pp.length - 1) { u.onend = acabou; u.onerror = acabou; } speechSynthesis.speak(u); }); };
+  const el11 = elPode() && !EL.off; pend = acabou;
+  trava = setTimeout(acabou, falaTxt(txt).length * (el11 ? 110 : 95) + (el11 ? 12000 : 4000)); // o Chrome às vezes não avisa o fim
+  if (el11) falaEl((falaTxt(txt).match(/[^.;!?]+[.;!?]*/g) || [falaTxt(txt)]).map(x => x.trim()).filter(Boolean), id, acabou, aparelho); // frase a frase: frase repetida sai do cache
+  else aparelho(falaTxt(txt));
   if (!quieto) mostra("🔊 " + txt);
 }
 function ouve() {
@@ -2582,14 +2616,16 @@ function botao() { bVoz.classList.toggle("on", V.on); bVoz.textContent = V.on ? 
 bVoz.onclick = () => { if (V.on) desliga(); else vozLiga(); };
 function painelVoz() { // Menu > Voz da narração: escolher a voz e a velocidade, com teste
   abre("Voz da narração", c => { const vs = vozesPt();
-    if (!vs.length) { P(c, "Este aparelho não tem voz em português instalada. No iPhone: Ajustes > Acessibilidade > Conteúdo Falado > Vozes > Português (Brasil) e baixe uma voz Aprimorada ou Premium. No Windows, o Edge já traz vozes naturais (Francisca, Antonio)."); return; }
+    if (!vs.length && !elPode()) { P(c, "Este aparelho não tem voz em português instalada. No iPhone: Ajustes > Acessibilidade > Conteúdo Falado > Vozes > Português (Brasil) e baixe uma voz Aprimorada ou Premium. No Windows, o Edge já traz vozes naturais (Francisca, Antonio)."); return; }
+    if (EL_PRONTA) c.appendChild(bt((EL.on ? "✓ " : "") + "Voz natural do Google (Charon)" + (EL.off ? " — sem cota agora" : ""), () => { EL.on = !EL.on; EL.off = false; try { localStorage.setItem("bf_eleven", EL.on ? "1" : "0"); } catch (e) { } fala(EL.on ? "Voz natural ligada." : "Voz do aparelho.", null, true); painelVoz(); }, EL.on ? "p" : ""));
+    if (EL_PRONTA) P(c, "A voz natural precisa de internet e do login do app neste aparelho. Sem isso, ou quando a cota do mês acaba, a aula usa a voz do aparelho abaixo.", "nota");
     P(c, "As vozes do topo são as mais naturais deste aparelho. Toque para ouvir e escolher.");
     vs.forEach(v => { const b = el("button", "sel" + (vozPt && v.name === vozPt.name ? " on" : ""), v.name + (notaVoz(v) >= 15 ? "  ★ natural" : "")); b.type = "button"; b.style.textAlign = "left";
       b.onclick = () => { vozPt = v; try { localStorage.setItem("bf_voz", v.name); } catch (e) { } fala("Olá, Wagner. Esta é a voz que vai narrar a aula do tanque de bioflocos.", null, true); painelVoz(); }; c.appendChild(b); });
     const l = el("div", "lin"); [["Devagar", 0.9], ["Normal", 1], ["Rápida", 1.15]].forEach(([n, r]) => l.appendChild(bt(n + (VR.rate === r ? " ✓" : ""), () => { VR.rate = r; try { localStorage.setItem("bf_vozv", r); } catch (e) { } fala("Velocidade " + n.toLowerCase() + ".", null, true); painelVoz(); }))); c.appendChild(l);
     P(c, "No iPhone, vozes Aprimoradas ou Premium soam bem melhor: Ajustes > Acessibilidade > Conteúdo Falado > Vozes > Português (Brasil).", "nota"); });
 }
-window.__voz = { fala, painelVoz, trata: t => { V.buf = []; trata(t); const r = V.buf.join(" "); V.buf = []; return r; }, numeros, falaTxt, V };
+window.__voz = { EL, fala, painelVoz, trata: t => { V.buf = []; trata(t); const r = V.buf.join(" "); V.buf = []; return r; }, numeros, falaTxt, V };
 }
 
 /* ---------- modo automático: o jogo conduz o ciclo sozinho e dá a aula ----------
@@ -2597,7 +2633,7 @@ window.__voz = { fala, painelVoz, trata: t => { V.buf = []; trata(t); const r = 
    A narração só junta textos que o jogo já tem (missões, produtos, perguntas, mensagens do motor), com as fontes citadas neles.
    Pausar devolve o controle ao jogador; Continuar retoma de onde o tanque está. */
 { // bloco próprio
-const A = { on: false, rodando: false, voz: true, vel: 0, fila: [], atual: null, ate: 0, falando: false, tok: 0, hp: -1, ev: [], col: false, visto: {}, manha: -1, jm: false, alvo: null, fimDito: false, lock: null, pede: false, pula: false, fase: null, foraK: {}, foraPior: {} };
+const A = { on: false, rodando: false, voz: true, vel: 0, fila: [], atual: null, ate: 0, falando: false, tok: 0, hp: -1, ev: [], col: false, visto: {}, manha: -1, jm: false, alvo: null, fimDito: false, lock: null, pede: false, pula: false, fase: null, foraK: {}, foraPior: {}, expl: [] };
 const VEL = [{ n: "1×", m: 60, k: 1 }, { n: "4×", m: 240, k: 1.6 }, { n: "12×", m: 720, k: 2.5 }]; // minutos do jogo por segundo
 E.gancho((s, tipo, p, r) => { if (A.col && s === st) A.ev.push({ tipo, p: p || {}, r: r || {} }); });
 const VOZ = () => window.__voz && window.__voz.fala;
@@ -2618,18 +2654,19 @@ function odT(v) { const a = st.agua, s = a.cheio ? E.doSat(a.T, a.S) : 0; return
 function valT(k, v) { return k === "od" ? odT(v) : nf(v, k === "ph" || k === "temp" ? 1 : v === 0 ? 0 : v < 1 ? 2 : v < 10 ? 1 : 0) + (UN[k] ? " " + UN[k] : ""); }
 function faixaT(k) { const f = TX.faixa[k]; if (k === "od") return "pelo menos 72% (5 mg/L)"; return (f || "").replace("≥ ", "pelo menos ").replace("< ", "abaixo de ") + (k === "od" ? " mg/L" : UN[k] ? " " + UN[k] : ""); }
 const dia = () => E.diaIdx(st);
-function novo(k) { const v = A.visto[k], d = dia(); if (v != null && d - v < 30) return false; A.visto[k] = d; return true; } // explicação inteira na 1ª vez e de 30 em 30 dias
+function novo(k) { if (A.visto[k] != null) return false; A.visto[k] = dia(); return true; } // explicação inteira com a fonte só na 1ª vez; na rotina, fala curta com os valores (pedido do Wagner 30/11: "não precisa ficar repetindo")
+function guarda(t, x) { if (x && !A.expl.some(e => e.x === x)) A.expl.push({ t, x, d: dia() + 1 }); } // tudo o que já foi explicado fica na janela 📖 Por quê
 
 function narraMed(meds) {
   const ult = {}; meds.forEach(m => ult[m.p.k] = m.r.v); const ks = Object.keys(ult).filter(k => NOME[k]);
   if (!ks.length) return null; const fora = [], extra = [];
   const partes = ks.map(k => { if (k === "cl") return "cloro " + valT(k, ult[k]) + (ult[k] > 0.05 ? ": ainda não zerou, sem inóculo e sem larva" : ": zerou");
-    const ok = naFaixa(k, ult[k]); if (ok === false) fora.push(k); return NOME[k] + " " + valT(k, ult[k]) + (ok === false ? ", fora da faixa de " + faixaT(k) : ""); });
-  ks.forEach(k => { if (CONCEITO[k] && novo("med_" + k)) extra.push(CONCEITO[k]()); });
-  fora.forEach(k => { if (QF[k] && TX.quiz[QF[k]] && novo("fora_" + k)) extra.push(Q(QF[k])); });
+    const ok = naFaixa(k, ult[k]); if (ok === false) fora.push(k); return NOME[k] + " " + valT(k, ult[k]) + (ok === false ? ", fora da faixa (" + faixaT(k) + ")" : ""); });
+  ks.forEach(k => { if (CONCEITO[k] && novo("med_" + k)) { const x = CONCEITO[k](); extra.push(x); guarda("Medida: " + NOME[k], x); } });
+  fora.forEach(k => { if (QF[k] && TX.quiz[QF[k]] && novo("fora_" + k)) { const x = Q(QF[k]); extra.push(x); guarda(NOME[k] + " fora da faixa", x); } });
   const d = dia(), saiu = fora.filter(k => { const x = foraDist(k, +ult[k].toFixed(k === "ph" || k === "temp" || k === "od" ? 1 : ult[k] < 1 ? 2 : ult[k] < 10 ? 1 : 0)), ep = A.foraK[k] == null || d - A.foraK[k] > 7, pior = ep || x > (A.foraPior[k] || 0); if (pior) A.foraPior[k] = x; return pior; });
   fora.forEach(k => A.foraK[k] = d); /* acontecimento: sair da faixa depois de uma semana dentro, ou ficar pior do que o pior valor já mostrado nessa saída (ex.: pH de 8,5 subindo para 9,3). O vai e vem igual de todo dia é rotina repetida. Regra do app (hospital 28/11). */
-  return { onde: "banc", m: saiu.length > 0, leve: !fora.length && !extra.length, txt: "Medições na bancada: " + partes.join("; ") + "." + (fora.length ? "" : ks.length > 2 ? " Tudo na faixa." : "") + (extra.length ? " " + extra.join(" ") : "") };
+  return { onde: "banc", m: saiu.length > 0, leve: false, txt: "Medições na bancada: " + partes.join("; ") + "." + (fora.length ? "" : ks.length > 2 ? " Tudo na faixa." : "") + (extra.length ? " " + [...new Set(extra)].join(" ") : "") };
 }
 function porque(tipo, p) {
   const cm = st.camarao, h = Math.floor(dataLocal().h);
@@ -2666,19 +2703,42 @@ function porque(tipo, p) {
     case "biometria": return ["ferr", M(14)];
     case "sombrite": return ["somb", M(13)];
     case "povoar": return ["pl", "Depois da maturação, amônia e nitrito abaixo de 1: é hora de povoar. " + M(6) + " " + Q("povoou")];
-    case "trato": if (st.camarao.povoado == null) return ["racao", "Sem camarão, 100 gramas de ração por dia no lugar do cloreto de amônio (manual 5.2, estimativa): a ração vira amônia, comida da nitrificante 1 (Nitrosomonas), e o nitrito alimenta a nitrificante 2 (Nitrobacter e Nitrospira)."]; return ["racao", "Sobra apodrece, gasta oxigênio e vira amônia. Os gramas vêm da conta do celular, a mesma do app: tabela de ração pelo peso e pela biomassa, com trava por oxigênio, amônia e lua."];
+    case "trato": if (st.camarao.povoado == null) return ["racao", "Sem camarão, 100 gramas de ração por dia no lugar do cloreto de amônio (manual 5.2, estimativa): a ração vira amônia, comida da nitrificante 1 (Nitrosomonas), e o nitrito alimenta a nitrificante 2 (Nitrobacter e Nitrospira).", "trato_mat"]; return ["racao", "Sobra apodrece, gasta oxigênio e vira amônia. Os gramas vêm da conta do celular, a mesma do app: tabela de ração pelo peso e pela biomassa, com trava por oxigênio, amônia e lua."];
     case "bandeja": return ["tanque", "A bandeja diz se o trato foi certo: sobra apodrece, gasta oxigênio e vira amônia."];
     case "mantas": return ["tanque", "No estudo de Zhang 2010, a 500 por metro quadrado, as telas baixaram a mortalidade de 36,5% para 13,5%."];
     case "despesca": return ["ferr", ""];
     default: return [null, ""];
   }
 }
-const FALA = { encher: 1, cloro: 1, inocular_nitrificante: 1, inocular_vizinho: 1, povoar: 1, biometria: 1, rodo: 1, despesca: 1, decantador: 1, acucar: 1, acido_fosforico: 1, kcl: 1, mgso4: 1, cacl2: 1, cal_hidratada: 1, troca: 1, bombona_descartar: 1 }; // o resto da rotina repetida só aparece escrito
+const EVENTO = { encher: 1, cloro: 1, inocular_nitrificante: 1, inocular_vizinho: 1, povoar: 1, biometria: 1, rodo: 1, despesca: 1, decantador: 1, acucar: 1, acido_fosforico: 1, kcl: 1, mgso4: 1, cacl2: 1, cal_hidratada: 1, troca: 1, bombona_descartar: 1 }; // acontecimentos: é onde o botão Próxima para
+const SO_TEXTO = { aeracao: 1, sombrite: 1, comprar: 1 }; // não entram na água nem na bombona: ficam só escritos
+/* fala curta da rotina, com os valores: tudo o que entra no tanque ou na bombona é dito em voz (pedido do Wagner 30/11) */
+const sp = x => String(x || "").replace(/\s*\([^)]*\)/g, "").replace(/\.\s*$/, "").trim(), n1 = (re, x) => { const m = String(x).match(re); return m ? m[1] : null; };
+const bal = n => n + (n > 1 ? " baldes" : " balde");
+function curta(e) { const p = e.p || {}, msg = e.r.msg || ""; let t = null;
+  switch (e.tipo) {
+    case "nh4cl": t = p.g + " g de cloreto de amônio, comida da nitrificante 1 (Nitrosomonas)"; break;
+    case "inocular_nitrificante": t = "Nitrificante comercial no tanque: nitrificante 1 (Nitrosomonas) e nitrificante 2 (Nitrobacter e Nitrospira)"; break;
+    case "prebiotico": { const nb = +n1(/^(\d+)/, msg) || 1; t = bal(nb) + " de prebiótico, " + (nb > 1 ? "cada um com " : "com ") + n1(/(\d+) g de puim/, msg) + " g de puim, " + n1(/(\d+) g de açúcar/, msg) + " g de açúcar e " + n1(/(\d+) g de bicarbonato/, msg) + " g de bicarbonato, vedado por 24 h"; break; }
+    case "simbio_iniciar": t = "Na bombona: " + bal(+n1(/(\d+) baldes? de prebiótico/, msg) || 1) + " de prebiótico e " + n1(/(\d+) g de Bactrat/, msg) + " g de Bactrat P, com ar"; break;
+    case "simbiotico": t = p.L + " L de simbiótico no tanque" + (/fraco/.test(msg) ? ", mas fraco: bactérias mortas ou imaturo" : ""); break;
+    case "bombona_bicarb": t = /morreram/.test(msg) ? null : (n1(/^(\d+) g/, msg) || "80") + " g de bicarbonato na bombona, para o pH dela voltar a subir"; break;
+    case "bicarbonato": { const a = n1(/alcalinidade \+(\d+)/, msg); t = p.g + " g de bicarbonato no tanque" + (a && +a > 0 ? ": alcalinidade mais " + a + " mg/L" : ""); break; }
+    case "farelo": t = p.g + " g de puim no tanque, para fechar o C:N do dia"; break;
+    case "nutrat": t = p.mL + " mL de Nutrat nos difusores"; break;
+    case "trato": t = "Trato das " + Math.floor(dataLocal().h) + " h: " + p.g + " g de ração"; break;
+    case "bandeja": t = "Bandeja das " + Math.floor(dataLocal().h) + " h: " + sp(msg).replace(/^Bandeja /, "").replace(":", ",").replace(/^./, c => c.toLowerCase()); break;
+    case "agua_doce": t = p.comCloro ? null : p.L + " L de água doce sem cloro"; break;
+  }
+  if (!t || /undefined|null|NaN/.test(t)) { t = sp(msg); if (t.length > 120) t = t.split(":")[0]; }
+  return t;
+}
+const ROTULO = { nh4cl: "Cloreto de amônio", inocular_nitrificante: "Nitrificante comercial", prebiotico: "Balde de prebiótico", simbio_iniciar: "Bombona do simbiótico", simbiotico: "Simbiótico no tanque", bombona_bicarb: "Bicarbonato na bombona", bicarbonato: "Bicarbonato no tanque", farelo: "Puim (farelo de arroz)", trato: "Trato de ração", bandeja: "Bandeja de ração", nutrat: "Nutrat" };
 function narraAc(e) {
-  const [onde, why, chave] = porque(e.tipo, e.p); let txt = e.r.msg || "";
-  if (e.tipo === "trato") txt = "Trato das " + Math.floor(dataLocal().h) + " h: " + txt.replace(/^Trato de /, "");
-  const k = chave || e.tipo, prim = A.visto[k] == null; let leve = !FALA[e.tipo]; if (why && novo(k)) { txt += " " + why; leve = false; }
-  return txt ? { onde, txt, leve, m: !!FALA[e.tipo] || (!!why && prim), tipo: e.tipo } : null; /* m = acontecimento: é onde o botão Próxima fase para */
+  const [onde, why, chave] = porque(e.tipo, e.p), k = chave || e.tipo, so = !!SO_TEXTO[e.tipo] && !EVENTO[e.tipo]; let txt = curta(e), ex = false;
+  if (!txt) return null; txt = txt.replace(/^./, c => c.toUpperCase()) + ".";
+  if (why && novo(k)) { txt += " " + why; ex = true; guarda(ROTULO[e.tipo] || txt.split(/[:.]/)[0], why); } /* explicação inteira, com a referência, só na 1ª vez; depois só a fala curta */
+  return { onde, txt, leve: so && !ex, m: !!EVENTO[e.tipo] || ex, tipo: e.tipo }; /* m = acontecimento: é onde o botão Próxima para */
 }
 function bomDia() {
   const cm = st.camarao, jm = !!E.janelaMuda(E.agoraMs(st));
@@ -2686,9 +2746,14 @@ function bomDia() {
   A.jmNovo = jm && !A.jm; if (A.jmNovo) t += " Começou a janela de muda da lua. " + Q("janela_muda"); A.jm = jm;
   if (cm.povoado != null && !cm.despescado && cm.n > 0) { const r = E.appRacao(st); /* pedido do Wagner 28/11: a ração e o C:N do dia aparecem todo dia */
     if (r && r.final > 0) { const kg = r.final / 1000, cn = E.cnDoDia(kg, 20), v = x => String(x).replace(".", ",");
+      if (!novo("bomdia_conta")) { /* rotina: só os números do dia; a conta inteira saiu na 1ª vez e fica na janela 📖 (pedido do Wagner 30/11) */
+        t += " Ração: " + r.final + " gramas em " + r.nt + " tratos de " + r.porTrato + " gramas. C:N " + v(cn.cn.toFixed(1)) + (cn.faltaC > 0.001 ? "; faltam " + Math.round(cn.fareloKg * 1000) + " gramas de puim para chegar a 10 para 1." : ", acima de 10.");
+        const trv = r.motivos.filter(m => /SUSPENDER/.test(m)); if (trv.length) t += " " + trv.join(" ").replace(/SUSPENDER/g, "suspender");
+      } else {
+      guarda("Ração e C:N do dia", "Ração: tabela pelo peso e pela biomassa, ajustada pela bandeja e pelas travas de oxigênio, amônia e lua (mesma conta do app). C:N: soma o carbono e o nitrogênio da ração (45% de carbono, proteína dividida por 6,25), do puim e dos 20 L de simbiótico; o puim que falta leva a 10 para 1 (Xu 2022).");
       t += " Ração de hoje: " + r.final + " gramas em " + r.nt + " tratos, " + r.porTrato + " gramas cada (" + r.horas.join(", ") + " h). Conta: " + r.L.biomKg.toFixed(1).replace(".", ",") + " kg de camarão vezes " + v(r.pct) + "% da tabela" + (r.final !== Math.round(r.tabela) ? ", ajustada pela bandeja e pelas travas" : "") + ".";
       const trav = r.motivos.filter(m => /baixar|SUSPENDER|subir/.test(m)); if (trav.length) t += " " + trav.join(" ");
-      t += " C:N do dia: " + v(cn.cn.toFixed(1)) + " para 1, com ração, " + Math.round(cn.fa * 1000) + " gramas de puim e 20 litros de simbiótico" + (cn.faltaC > 0.001 ? "; para chegar a 10 para 1 faltam " + Math.round(cn.fareloKg * 1000) + " gramas de puim." : ", já acima de 10 para 1 (Xu 2022)."); }
+      t += " C:N do dia: " + v(cn.cn.toFixed(1)) + " para 1, com ração, " + Math.round(cn.fa * 1000) + " gramas de puim e 20 litros de simbiótico" + (cn.faltaC > 0.001 ? "; para chegar a 10 para 1 faltam " + Math.round(cn.fareloKg * 1000) + " gramas de puim." : ", já acima de 10 para 1 (Xu 2022)."); } }
     if (st.obs.mortosVistos > 0) t += st.obs.mortosVistos === 1 ? " Um camarão morto visto na borda." : " Mortos vistos na borda e no fundo: uns " + st.obs.mortosVistos + "."; }
   return t;
 }
@@ -2798,22 +2863,28 @@ const bAuto = el("button", "bt", "Automático"); bAuto.id = "bAuto"; bAuto.type 
 const bar = el("div"); bar.id = "aulaBar"; bar.hidden = true; document.body.appendChild(bar);
 const txt = el("div"); txt.id = "aulaTxt"; txt.hidden = true; txt.setAttribute("aria-live", "polite"); document.body.appendChild(txt);
 const bPausa = bt("⏸ Pausar", () => A.rodando ? pausa() : continua(), "p"), bVozA = bt("", () => { A.voz = !A.voz; if (!A.voz) { A.tok++; A.falando = false; try { speechSynthesis.cancel(); } catch (e) { } if (A.atual) A.ate = performance.now() + 2500; } else if (VOZ()) { if (A.atual) { const it = A.atual; mostraItem(it); } else VOZ()("Narração ligada.", null, true); } barra(); }),
-  bVel = bt("", () => { A.vel = (A.vel + 1) % VEL.length; barra(); }), bSai = bt("Sair", () => desliga()), bProx = bt("⏭ Próxima", proxima);
+  bVel = bt("", () => { A.vel = (A.vel + 1) % VEL.length; barra(); }), bSai = bt("Sair", () => desliga()), bProx = bt("⏭ Próxima", proxima), bPq = bt("📖", porQue);
 bProx.title = "Pula a rotina repetida e vai direto para a próxima fase ou o próximo acontecimento";
-[bPausa, bProx, bVozA, bVel, bSai].forEach(b => bar.appendChild(b));
+bPq.title = "Por quê: tudo o que a aula já explicou, com as fontes";
+[bPausa, bProx, bPq, bVozA, bVel, bSai].forEach(b => bar.appendChild(b));
 function legenda(t) { txt.textContent = t ? (A.atual && !A.atual.leve && A.voz ? "🔊 " : "") + t : ""; txt.hidden = !t; }
 function barra() {
   bAuto.classList.toggle("on", A.on); bAuto.textContent = A.on ? "Automático ✓" : "Automático"; bar.hidden = !A.on;
   const c = innerWidth < 440; // tela de celular: botões curtos para os cinco caberem numa linha (iPhone SE tem 320 px)
   bPausa.textContent = A.rodando ? (c ? "⏸" : "⏸ Pausar") : st && st.fim ? "Fim" : c ? "▶" : "▶ Continuar"; bPausa.title = A.rodando ? "Pausar" : "Continuar"; bPausa.disabled = !!(st && st.fim && !A.rodando);
-  bProx.textContent = A.pula ? "⏹ Parar" : "⏭ Próxima"; bProx.disabled = !!(st && (st.fim || (G.des && G.des.fim)));
+  bProx.textContent = A.pula ? (c ? "⏹" : "⏹ Parar") : c ? "⏭" : "⏭ Próxima"; bProx.disabled = !!(st && (st.fim || (G.des && G.des.fim)));
   bVozA.textContent = c ? (A.voz ? "🔊" : "🔇") : A.voz ? "🔊 Aula" : "🔇 Texto"; bVozA.title = A.voz ? "Narração em voz ligada" : "Só legenda, sem voz"; bVel.textContent = (c ? "⏩" : "⏩ ") + VEL[A.vel].n; bVel.title = "Velocidade do relógio";
   const corre = A.on && A.rodando; ["joy", "acoes", "avisos"].forEach(i => { const x = $(i); if (x) x.style.visibility = corre ? "hidden" : ""; });
   if (!corre) legenda(A.on && !A.rodando && !(st && st.fim) ? "Pausado. Agora é com você: ande, meça e aplique. Toque em Continuar para o jogo seguir sozinho de onde o tanque está." : "");
 }
+/* janela única com as explicações completas e as referências (pedido do Wagner 30/11): a voz explica uma vez, aqui fica para reler */
+function porQue() { const ia = A.rodando; if (ia) pausa();
+  abre("📖 Por quê", c => { if (!A.expl.length) { P(c, "Ainda não houve explicação nesta aula. Cada manejo é explicado uma vez, com a fonte, na primeira vez que acontece; depois a voz fala só o que entrou e os valores."); return; }
+    P(c, "Cada manejo é explicado uma vez, com a fonte. Na rotina a voz fala só o que entrou e os valores.", "nota");
+    A.expl.forEach(e => { const b = el("div"); b.style.margin = "0 0 12px"; const h = el("b", "", e.t + " (dia " + e.d + ")"); b.appendChild(h); b.appendChild(el("div", "", e.x)); c.appendChild(b); }); }); }
 function trava(on) { try { if (on && navigator.wakeLock && !A.lock) navigator.wakeLock.request("screen").then(l => A.lock = l).catch(() => { }); if (!on && A.lock) { A.lock.release(); A.lock = null; } } catch (e) { } }
 function liga(comVoz) {
-  if (!G || !st) return;
+  if (!G || !st) return; if (A.stRef !== st) { A.stRef = st; A.visto = {}; A.expl = []; A.foraK = {}; A.foraPior = {}; } // jogo novo: a aula começa do zero (explica de novo e o 📖 recomeça)
   A.on = true; A.desIni = false; A.rodando = true; A.fimDito = !!st.fim; if (comVoz != null) A.voz = comVoz; A.fila = []; A.atual = null; A.acc = 0; A.hp = Math.floor(st.t / 60) - 1; skip = null; fecha(); trava(true); barra();
   // a primeira fala sai dentro do toque: o iPhone só deixa o site falar depois de um toque do usuário
   const dz = G.des && TX.desafios.find(x => x.id === G.des.id);
@@ -2842,6 +2913,7 @@ async function token() { // a sessão do app (mesmo endereço) serve para o jogo
     try { const r = await fetch(SB + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
       if (r.ok) { const n = await r.json(); s = Object.assign(s, n, { expires_at: Math.floor(Date.now() / 1000) + (n.expires_in || 3600) }); localStorage.setItem(CHAVE, JSON.stringify(s)); } else return null; } catch (e) { return null; } }
   return s.access_token; }
+window.__iaToken = token; // a voz natural (voz.js) usa o mesmo login
 function estadoIA() { // só o que o jogador sabe: medidas, hora, fase e as últimas ações
   const d = dataLocal(), cm = st.camarao, ult = {}; st.leituras.forEach(x => { ult[x.k] = x; });
   const med = {}; for (const k in ult) med[k] = { valor: ult[k].v, ha_horas: Math.round((st.t - ult[k].t) / 60) };
