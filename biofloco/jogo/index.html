@@ -2719,7 +2719,7 @@ function curta(e) { const p = e.p || {}, msg = e.r.msg || ""; let t = null;
   switch (e.tipo) {
     case "nh4cl": t = p.g + " g de cloreto de amônio, comida da nitrificante 1 (Nitrosomonas)"; break;
     case "inocular_nitrificante": t = "Nitrificante comercial no tanque: nitrificante 1 (Nitrosomonas) e nitrificante 2 (Nitrobacter e Nitrospira)"; break;
-    case "prebiotico": t = bal(+n1(/^(\d+)/, msg) || 1) + " de prebiótico, cada um com " + n1(/(\d+) g de puim/, msg) + " g de puim, " + n1(/(\d+) g de açúcar/, msg) + " g de açúcar e " + n1(/(\d+) g de bicarbonato/, msg) + " g de bicarbonato, vedado por 24 h"; break;
+    case "prebiotico": { const nb = +n1(/^(\d+)/, msg) || 1; t = bal(nb) + " de prebiótico, " + (nb > 1 ? "cada um com " : "com ") + n1(/(\d+) g de puim/, msg) + " g de puim, " + n1(/(\d+) g de açúcar/, msg) + " g de açúcar e " + n1(/(\d+) g de bicarbonato/, msg) + " g de bicarbonato, vedado por 24 h"; break; }
     case "simbio_iniciar": t = "Na bombona: " + bal(+n1(/(\d+) baldes? de prebiótico/, msg) || 1) + " de prebiótico e " + n1(/(\d+) g de Bactrat/, msg) + " g de Bactrat P, com ar"; break;
     case "simbiotico": t = p.L + " L de simbiótico no tanque" + (/fraco/.test(msg) ? ", mas fraco: bactérias mortas ou imaturo" : ""); break;
     case "bombona_bicarb": t = /morreram/.test(msg) ? null : (n1(/^(\d+) g/, msg) || "80") + " g de bicarbonato na bombona, para o pH dela voltar a subir"; break;
